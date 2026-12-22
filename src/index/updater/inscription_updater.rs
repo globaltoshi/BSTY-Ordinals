@@ -313,7 +313,7 @@ impl<'tx> InscriptionUpdater<'_, 'tx> {
 
     for (new_satpoint, flotsam, op_return) in &new_locations {
       let script = &tx.output[usize::try_from(new_satpoint.outpoint.vout).unwrap()].script_pubkey;
-      self.brc20_landed(flotsam, (!op_return).then_some(script), index)?;
+      self.brc20_landed(flotsam, (!op_return).then_some(script.as_script()), index)?;
     }
 
     for (new_satpoint, flotsam, op_return) in new_locations.into_iter() {
@@ -372,8 +372,8 @@ impl<'tx> InscriptionUpdater<'_, 'tx> {
 
   fn brc20(&mut self) -> brc20::TableStore<'_, 'tx> {
     brc20::TableStore {
-      state: self.brc20_state,
-      events: self.brc20_events,
+      state: &mut *self.brc20_state,
+      events: &mut *self.brc20_events,
       height: self.height,
       next_event: &mut self.brc20_next_event,
     }

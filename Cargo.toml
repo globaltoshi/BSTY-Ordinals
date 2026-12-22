@@ -18,6 +18,7 @@ maintainer = "The Ord Maintainers"
 
 [workspace]
 members = [".", "crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 authors = ["The Ord Maintainers"]

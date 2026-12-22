@@ -26,22 +26,20 @@ impl Height {
   }
 
   /// First sat of the 50 BSTY era, at block 17,291.
-  const fn bsty_fifty_era_starting_sat() -> u64 {
-    Self::BSTY_GENESIS_SUBSIDY + Self::BSTY_EARLY_LAST_HEIGHT as u64 * Self::BSTY_EARLY_SUBSIDY
-  }
+  const BSTY_FIFTY_ERA_STARTING_SAT: u64 = (367 + 17_290 * 347) * COIN_VALUE;
 
   /// Height of a sat issued in epoch 0, whose rewards are not uniform on BSTY.
   pub fn bsty_epoch_zero_height(sat: Sat) -> Height {
     let n = sat.n();
     if n < Self::BSTY_GENESIS_SUBSIDY {
       Height(0)
-    } else if n < Self::bsty_fifty_era_starting_sat() {
+    } else if n < Self::BSTY_FIFTY_ERA_STARTING_SAT {
       Height(1 + u32::try_from((n - Self::BSTY_GENESIS_SUBSIDY) / Self::BSTY_EARLY_SUBSIDY).unwrap())
     } else {
       Height(
         Self::BSTY_EARLY_LAST_HEIGHT
           + 1
-          + u32::try_from((n - Self::bsty_fifty_era_starting_sat()) / Epoch(0).subsidy()).unwrap(),
+          + u32::try_from((n - Self::BSTY_FIFTY_ERA_STARTING_SAT) / Epoch(0).subsidy()).unwrap(),
       )
     }
   }
@@ -55,7 +53,7 @@ impl Height {
           Self::BSTY_GENESIS_SUBSIDY + u64::from(self.0 - 1) * Self::BSTY_EARLY_SUBSIDY
         }
         _ => {
-          Self::bsty_fifty_era_starting_sat()
+          Self::BSTY_FIFTY_ERA_STARTING_SAT
             + u64::from(self.0 - Self::BSTY_EARLY_LAST_HEIGHT - 1) * Epoch(0).subsidy()
         }
       });
