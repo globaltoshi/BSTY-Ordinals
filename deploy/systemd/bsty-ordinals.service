@@ -1,0 +1,23 @@
+# BSTY Ordinals indexer, explorer and API. Settings live in /etc/bsty-ordinals.env:
+#   ORD_BITCOIN_RPC_URL=http://127.0.0.1:8225
+#   ORD_BITCOIN_RPC_USERNAME=...
+#   ORD_BITCOIN_RPC_PASSWORD=...
+#   ORD_INDEX_RUNES=true
+#   ORD_INDEX_ADDRESSES=true
+[Unit]
+Description=BSTY Ordinals indexer and explorer
+After=globalboostd.service
+Requires=globalboostd.service
+
+[Service]
+User=bsty
+Group=bsty
+EnvironmentFile=/etc/bsty-ordinals.env
+Environment=ORD_DATA_DIR=/var/lib/bsty-ordinals
+ExecStart=/usr/local/bin/bsty-ord server --http-port 8080
+Restart=on-failure
+TimeoutStopSec=300
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

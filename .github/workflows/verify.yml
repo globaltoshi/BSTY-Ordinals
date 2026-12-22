@@ -1,0 +1,42 @@
+# Indexes the real BSTY chain (the GlobalBoost Wallet bootstrap snapshot, with the node
+# offline) and checks the result against what is known to be on chain.
+name: Verify against BSTY mainnet
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bsty-ord-linux-x86_64
+          path: bin
+          run-id: ${{ github.event.workflow_run.id || github.run_id }}
+          github-token: ${{ github.token }}
+        continue-on-error: true
+      - name: Build bsty-ord if no artifact
+        run: |
+          if [ ! -f bin/bsty-ord ]; then
+            rustup toolchain install stable --profile minimal
+            cargo build --release --bin bsty-ord
+            mkdir -p bin && cp target/release/bsty-ord bin/
+          fi
+          chmod +x bin/bsty-ord
+      - name: Verify chain
+        run: scripts/verify-mainnet.sh "$PWD/bin/bsty-ord" "$RUNNER_TEMP/verify"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-results
+          path: |
+            ${{ runner.temp }}/verify/*.json
+            ${{ runner.temp }}/verify/*.log

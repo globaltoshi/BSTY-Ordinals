@@ -322,11 +322,11 @@ impl Settings {
         if cfg!(target_os = "linux") {
           dirs::home_dir()
             .ok_or_else(|| anyhow!("failed to get cookie file path: could not get home dir"))?
-            .join(".bitcoin")
+            .join(".globalboost")
         } else {
           dirs::data_dir()
             .ok_or_else(|| anyhow!("failed to get cookie file path: could not get data dir"))?
-            .join("Bitcoin")
+            .join("GlobalBoost")
         }
       }
     };
@@ -420,7 +420,7 @@ impl Settings {
     let bitcoin_credentials = self.bitcoin_credentials()?;
 
     log::trace!(
-      "Connecting to Bitcoin Core at {}",
+      "Connecting to GlobalBoost Core at {}",
       self.bitcoin_rpc_url(None)
     );
 
@@ -511,11 +511,11 @@ impl Settings {
     } else if cfg!(target_os = "linux") {
       dirs::home_dir()
         .ok_or_else(|| anyhow!("failed to get cookie file path: could not get home dir"))?
-        .join(".bitcoin")
+        .join(".globalboost")
     } else {
       dirs::data_dir()
         .ok_or_else(|| anyhow!("failed to get cookie file path: could not get data dir"))?
-        .join("Bitcoin")
+        .join("GlobalBoost")
     };
 
     let path = self.chain().join_with_data_dir(path);

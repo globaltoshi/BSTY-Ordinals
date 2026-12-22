@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: BSTY chain parameters and BRC-20 rules
+        run: |
+          cargo test -p ordinals bsty
+          cargo test --lib brc20
+          cargo test --lib bsty_
+      - name: Build bsty-ord
+        run: cargo build --release --bin bsty-ord
+      - name: Smoke test
+        run: |
+          ./target/release/bsty-ord --version
+          ./target/release/bsty-ord subsidy 0
+          ./target/release/bsty-ord subsidy 17291
+          ./target/release/bsty-ord subsidy 613527
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bsty-ord-linux-x86_64
+          path: target/release/bsty-ord
+          retention-days: 14

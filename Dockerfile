@@ -1,15 +1,22 @@
-FROM rust:1.85.0-bookworm AS builder
-
-WORKDIR /usr/src/ord
-
+# BSTY Ordinals indexer image: builds `bsty-ord` and runs its explorer and API.
+FROM rust:1-bookworm AS build
+WORKDIR /src
 COPY . .
-
-RUN cargo build --bin ord --release
+RUN cargo build --release --bin bsty-ord
 
 FROM debian:bookworm-slim
-
-COPY --from=builder /usr/src/ord/target/release/ord /usr/local/bin
-RUN apt-get update && apt-get install -y openssl
-
-ENV RUST_BACKTRACE=1
-ENV RUST_LOG=info
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl tini \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=build /src/target/release/bsty-ord /usr/local/bin/bsty-ord
+COPY docker/indexer/entrypoint.sh /usr/local/bin/bsty-ordinals-entrypoint
+ENV ORD_DATA_DIR=/data \
+    ORD_CHAIN=mainnet \
+    ORD_INDEX_RUNES=true \
+    ORD_INDEX_ADDRESSES=true \
+    ORD_HTTP_PORT=8080
+VOLUME /data
+EXPOSE 8080
+HEALTHCHECK --interval=60s --timeout=10s --start-period=120s \
+  CMD curl -fsS http://127.0.0.1:${ORD_HTTP_PORT}/blockheight || exit 1
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/bsty-ordinals-entrypoint"]

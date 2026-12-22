@@ -28,7 +28,8 @@ impl Chain {
 
   pub(crate) fn default_rpc_port(self) -> u16 {
     match self {
-      Self::Mainnet => 8332,
+      // BSTY Ordinals: globalboostd mainnet RPC port.
+      Self::Mainnet => 8225,
       Self::Regtest => 18443,
       Self::Signet => 38332,
       Self::Testnet => 18332,
@@ -45,7 +46,9 @@ impl Chain {
 
   pub(crate) fn first_inscription_height(self) -> u32 {
     match self {
-      Self::Mainnet => 767430,
+      // BSTY Ordinals: Taproot activated on BSTY at block 447,552; the first ordinal
+      // envelope on chain is at block 465,226.
+      Self::Mainnet => 465_000,
       Self::Regtest => 0,
       Self::Signet => 112402,
       Self::Testnet => 2413343,
@@ -59,7 +62,8 @@ impl Chain {
 
   pub(crate) fn jubilee_height(self) -> u32 {
     match self {
-      Self::Mainnet => 824544,
+      // BSTY Ordinals: no cursed era. Every BSTY inscription gets a positive number.
+      Self::Mainnet => 465_000,
       Self::Regtest => 110,
       Self::Signet => 175392,
       Self::Testnet => 2544192,
@@ -75,7 +79,12 @@ impl Chain {
   }
 
   pub(crate) fn subsidy(self, height: Height) -> u64 {
-    Epoch(height.n() / self.subsidy_halving_interval()).subsidy()
+    match self {
+      // BSTY Ordinals: GlobalBoost-Y's early schedule (367, 347, then 50 BSTY) lives in
+      // `Height::subsidy`.
+      Self::Mainnet => height.subsidy(),
+      _ => Epoch(height.n() / self.subsidy_halving_interval()).subsidy(),
+    }
   }
 
   pub(crate) fn genesis_block(self) -> Block {
@@ -164,5 +173,68 @@ mod tests {
       "foo".parse::<Chain>().unwrap_err().to_string(),
       "Invalid chain `foo`"
     );
+  }
+}
+
+#[cfg(test)]
+mod bsty_tests {
+  use super::*;
+
+  #[test]
+  fn bsty_genesis_block() {
+    assert_eq!(
+      Chain::Mainnet.genesis_block().block_hash().to_string(),
+      "2e28050194ad73f2405394d2f081361a23c2df8904ec7f026a018bbe148d5adf"
+    );
+    assert_eq!(
+      bitcoin::blockdata::constants::ChainHash::using_genesis_block_const(Network::Bitcoin),
+      bitcoin::blockdata::constants::ChainHash::from_genesis_block_hash(
+        Chain::Mainnet.genesis_block().block_hash()
+      )
+    );
+  }
+
+  #[test]
+  fn bsty_addresses() {
+    // Addresses and scripts produced by globalboostd 25.x.
+    for (address, script) in [
+      (
+        "XzjywvUF8tS92tbt6pQreszSLkV4nHRAay",
+        "76a91407db0a6e556a4108b76b9eb8656571d5377be78988ac",
+      ),
+      (
+        "xzAZHDgwMLKa4yYkYdeQXoWLkeo6uk9WwJ",
+        "a91422ef1bf8b0d332f2d8f8a2f8eb8a7c7c90a775b287",
+      ),
+      (
+        "gb1q8ss94klwycwmcsxp5fq7wgqjtdt4mcggjys4xx",
+        "00143c205adbee261dbc40c1a241e720125b575de108",
+      ),
+      (
+        "gb1px56s76spvn0h0aq0su2l35v2akpwfzhn4xeh620j2dtvses07ugqnwuxwc",
+        "512035350f6a0164df77f40f8715f8d18aed82e48af3a9b37d29f25356c8660ff710",
+      ),
+    ] {
+      let script = ScriptBuf::from_hex(script).unwrap();
+      assert_eq!(
+        Chain::Mainnet.address_from_script(&script).unwrap().to_string(),
+        address
+      );
+      let parsed = address
+        .parse::<Address<NetworkUnchecked>>()
+        .unwrap()
+        .require_network(Network::Bitcoin)
+        .unwrap();
+      assert_eq!(parsed.script_pubkey(), script);
+    }
+  }
+
+  #[test]
+  fn bsty_mainnet_parameters() {
+    assert_eq!(Chain::Mainnet.default_rpc_port(), 8225);
+    assert_eq!(Chain::Mainnet.first_inscription_height(), 465_000);
+    assert_eq!(Chain::Mainnet.first_rune_height(), 625_000);
+    assert_eq!(Chain::Mainnet.subsidy(Height(0)), 367 * ordinals::COIN_VALUE);
+    assert_eq!(Chain::Mainnet.subsidy(Height(240_000)), 25 * ordinals::COIN_VALUE);
   }
 }

@@ -413,6 +413,8 @@ impl Updater<'_> {
     sat_ranges_written: &mut u64,
     outputs_in_block: &mut u64,
   ) -> Result {
+    let mut brc20_events = wtx.open_table(BRC20_EVENTS)?;
+    let mut brc20_state = wtx.open_table(BRC20_STATE)?;
     let mut collection_to_latest_child =
       wtx.open_table(COLLECTION_SEQUENCE_NUMBER_TO_LATEST_CHILD_SEQUENCE_NUMBER)?;
     let mut gallery_sequence_numbers = wtx.open_table(GALLERY_SEQUENCE_NUMBERS)?;
@@ -510,6 +512,9 @@ impl Updater<'_> {
 
     let mut inscription_updater = InscriptionUpdater {
       blessed_inscription_count,
+      brc20_events: &mut brc20_events,
+      brc20_next_event: 0,
+      brc20_state: &mut brc20_state,
       collection_to_latest_child: &mut collection_to_latest_child,
       cursed_inscription_count,
       flotsam: Vec::new(),

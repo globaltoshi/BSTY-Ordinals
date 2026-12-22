@@ -1,0 +1,131 @@
+# Publishes a release when the version in Cargo.toml changes on main:
+# bsty-ord binaries for Linux, macOS and Windows, a deploy bundle, and Docker images.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n '0,/^version = "\(.*\)"/s//\1/p' Cargo.toml)
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then echo new=false; else echo new=true; fi >> "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, name: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, name: linux-arm64 }
+          - { os: macos-14, target: aarch64-apple-darwin, name: macos-arm64 }
+          - { os: macos-13, target: x86_64-apple-darwin, name: macos-x86_64 }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc, name: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --release --bin bsty-ord --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          dir="bsty-ordinals-${{ needs.version.outputs.tag }}-${{ matrix.name }}"
+          mkdir -p "$dir"
+          ext=""; [ "${{ runner.os }}" = "Windows" ] && ext=".exe"
+          cp "target/${{ matrix.target }}/release/bsty-ord$ext" "$dir/"
+          cp README.md LICENSE docs/BSTY.md "$dir/"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a "$dir.zip" "$dir" >/dev/null
+          else
+            tar -czf "$dir.tar.gz" "$dir"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: bsty-ordinals-*.*
+
+  deploy-bundle:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          dir="bsty-ordinals-deploy-${{ needs.version.outputs.tag }}"
+          mkdir -p "$dir"
+          cp -r docker docker-compose.yml .env.example Dockerfile deploy/systemd README.md docs/BSTY.md "$dir/"
+          sed -i "s|ghcr.io/globalboo-st/bsty-ordinals:latest|ghcr.io/globalboo-st/bsty-ordinals:${{ needs.version.outputs.tag }}|; s|ghcr.io/globalboo-st/bsty-node:latest|ghcr.io/globalboo-st/bsty-node:${{ needs.version.outputs.tag }}|" "$dir/docker-compose.yml"
+          tar -czf "$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploy
+          path: bsty-ordinals-deploy-*.tar.gz
+
+  docker:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/globalboo-st/bsty-ordinals:latest
+            ghcr.io/globalboo-st/bsty-ordinals:${{ needs.version.outputs.tag }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/node/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/globalboo-st/bsty-node:latest
+            ghcr.io/globalboo-st/bsty-node:${{ needs.version.outputs.tag }}
+
+  publish:
+    needs: [version, binaries, deploy-bundle]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist && sha256sum * > SHA256SUMS.txt && cd ..
+          notes="docs/release-notes/${{ needs.version.outputs.tag }}.md"
+          [ -f "$notes" ] || notes=/dev/null
+          gh release create "${{ needs.version.outputs.tag }}" dist/* \
+            --title "BSTY Ordinals ${{ needs.version.outputs.tag }}" --notes-file "$notes" --target "$GITHUB_SHA"

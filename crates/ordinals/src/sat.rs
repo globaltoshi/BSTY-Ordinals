@@ -6,7 +6,8 @@ pub struct Sat(pub u64);
 
 impl Sat {
   pub const LAST: Self = Self(Self::SUPPLY - 1);
-  pub const SUPPLY: u64 = 2099999997690000;
+  /// BSTY Ordinals: total sats GlobalBoost-Y will ever issue, genesis included.
+  pub const SUPPLY: u64 = 2913544697360000;
 
   pub fn n(self) -> u64 {
     self.0
@@ -17,8 +18,11 @@ impl Sat {
   }
 
   pub fn height(self) -> Height {
-    self.epoch().starting_height()
-      + u32::try_from(self.epoch_position() / self.epoch().subsidy()).unwrap()
+    let epoch = self.epoch();
+    if epoch == 0 {
+      return Height::bsty_epoch_zero_height(self);
+    }
+    epoch.starting_height() + u32::try_from(self.epoch_position() / epoch.subsidy()).unwrap()
   }
 
   pub fn luck(self, block: Header) -> Option<u8> {
@@ -80,7 +84,7 @@ impl Sat {
   }
 
   pub fn third(self) -> u64 {
-    self.epoch_position() % self.epoch().subsidy()
+    self.0 - self.height().starting_sat().0
   }
 
   pub fn epoch_position(self) -> u64 {
@@ -95,18 +99,10 @@ impl Sat {
     self.into()
   }
 
-  /// Is this sat common or not?  Much faster than `Sat::rarity()`.
+  /// Is this sat common or not?  A sat is uncommon or better when it is the first sat of
+  /// its block.
   pub fn common(self) -> bool {
-    // The block rewards for epochs 0 through 9 are all multiples
-    // of 9765625 (the epoch 9 reward), so any sat from epoch 9 or
-    // earlier that isn't divisible by 9765625 is definitely common.
-    if self < Epoch(10).starting_sat() && !self.0.is_multiple_of(Epoch(9).subsidy()) {
-      return true;
-    }
-
-    // Fall back to the full calculation.
-    let epoch = self.epoch();
-    !(self.0 - epoch.starting_sat().0).is_multiple_of(epoch.subsidy())
+    self != self.height().starting_sat()
   }
 
   pub fn coin(self) -> bool {

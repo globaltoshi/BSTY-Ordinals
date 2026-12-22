@@ -1,0 +1,43 @@
+# BSTY Ordinals: a GlobalBoost-Y node plus the BSTY Ordinals indexer, explorer and API.
+#
+#   cp .env.example .env      # then set RPC_PASSWORD
+#   docker compose up -d
+#   open http://localhost:8080
+#
+# First start: the node loads the blockchain bootstrap (~1.1 GB) and syncs recent blocks;
+# the indexer then indexes the chain (inscriptions start at block 465,000). Progress:
+#   docker compose logs -f
+services:
+  node:
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
+    image: ghcr.io/globalboo-st/bsty-node:latest
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - node-data:/data
+    ports:
+      - "8226:8226" # BSTY peer-to-peer; remove this line to keep the node private
+    stop_grace_period: 2m
+
+  indexer:
+    build: .
+    image: ghcr.io/globalboo-st/bsty-ordinals:latest
+    restart: unless-stopped
+    depends_on:
+      - node
+    env_file: .env
+    environment:
+      ORD_BITCOIN_RPC_URL: http://node:8225
+      ORD_BITCOIN_RPC_USERNAME: ${RPC_USER}
+      ORD_BITCOIN_RPC_PASSWORD: ${RPC_PASSWORD}
+    volumes:
+      - index-data:/data
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    stop_grace_period: 2m
+
+volumes:
+  node-data:
+  index-data:

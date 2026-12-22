@@ -1,0 +1,18 @@
+# GlobalBoost-Y node for BSTY Ordinals. Install globalboostd to /usr/local/bin and put
+# rpcuser/rpcpassword in /var/lib/globalboost/globalboost.conf.
+[Unit]
+Description=GlobalBoost-Y node (globalboostd)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=bsty
+Group=bsty
+ExecStart=/usr/local/bin/globalboostd -datadir=/var/lib/globalboost -server=1 -txindex=1 -disablewallet=1 -printtoconsole=0
+Restart=on-failure
+TimeoutStopSec=300
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

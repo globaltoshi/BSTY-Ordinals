@@ -43,6 +43,7 @@ pub use server_config::ServerConfig;
 
 mod accept_encoding;
 mod accept_json;
+mod brc20_api;
 mod error;
 pub mod query;
 mod r;
@@ -287,6 +288,12 @@ impl Server {
         .route("/search/{*query}", get(Self::search_by_path))
         .route("/static/{*path}", get(Self::static_asset))
         .route("/status", get(Self::status))
+        .route("/brc20/tickers", get(brc20_api::tickers))
+        .route("/brc20/events", get(brc20_api::events))
+        .route("/brc20/address/{address}", get(brc20_api::address))
+        .route("/brc20/transferable/{inscription_id}", get(brc20_api::transferable))
+        .route("/brc20/ticker/{tick}", get(brc20_api::ticker))
+        .route("/brc20/ticker/{tick}/holders", get(brc20_api::holders))
         .route("/tx/{txid}", get(Self::transaction))
         .route("/update", get(Self::update));
 

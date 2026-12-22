@@ -23,6 +23,7 @@ pub(super) struct Flotsam {
 #[derive(Debug, Clone)]
 enum Origin {
   New {
+    brc20: Option<brc20::Operation>,
     cursed: bool,
     fee: u64,
     gallery: bool,
@@ -40,6 +41,9 @@ enum Origin {
 
 pub(super) struct InscriptionUpdater<'a, 'tx> {
   pub(super) blessed_inscription_count: u64,
+  pub(super) brc20_events: &'a mut Table<'tx, u64, &'static str>,
+  pub(super) brc20_next_event: u32,
+  pub(super) brc20_state: &'a mut Table<'tx, &'static str, &'static str>,
   pub(super) collection_to_latest_child: &'a mut Table<'tx, u32, u32>,
   pub(super) cursed_inscription_count: u64,
   pub(super) flotsam: Vec<Flotsam>,
@@ -62,7 +66,7 @@ pub(super) struct InscriptionUpdater<'a, 'tx> {
   pub(super) unbound_inscriptions: u64,
 }
 
-impl InscriptionUpdater<'_, '_> {
+impl<'tx> InscriptionUpdater<'_, 'tx> {
   pub(super) fn index_inscriptions(
     &mut self,
     tx: &Transaction,
@@ -200,6 +204,7 @@ impl InscriptionUpdater<'_, '_> {
           inscription_id,
           offset,
           origin: Origin::New {
+            brc20: brc20::Operation::from_inscription(&inscription.payload),
             cursed: curse.is_some() && !jubilant,
             fee: 0,
             gallery: !inscription.payload.properties().gallery.is_empty(),
@@ -306,6 +311,11 @@ impl InscriptionUpdater<'_, '_> {
       output_value = end;
     }
 
+    for (new_satpoint, flotsam, op_return) in &new_locations {
+      let script = &tx.output[usize::try_from(new_satpoint.outpoint.vout).unwrap()].script_pubkey;
+      self.brc20_landed(flotsam, (!op_return).then_some(script), index)?;
+    }
+
     for (new_satpoint, flotsam, op_return) in new_locations.into_iter() {
       let output_utxo_entry =
         &mut output_utxo_entries[usize::try_from(new_satpoint.outpoint.vout).unwrap()];
@@ -340,13 +350,87 @@ impl InscriptionUpdater<'_, '_> {
       self.lost_sats += self.reward - output_value;
       Ok(())
     } else {
-      self.flotsam.extend(inscriptions.map(|flotsam| Flotsam {
-        offset: self.reward + flotsam.offset - output_value,
-        ..flotsam
+      let mut spent_as_fee = Vec::new();
+      for flotsam in inscriptions {
+        self.brc20_spent_as_fee(&flotsam, index)?;
+        spent_as_fee.push(flotsam);
+      }
+      self.flotsam.extend(spent_as_fee.into_iter().map(|mut flotsam| {
+        // A BRC-20 operation inscribed straight into a fee is void, wherever it lands.
+        if let Origin::New { brc20, .. } = &mut flotsam.origin {
+          *brc20 = None;
+        }
+        Flotsam {
+          offset: self.reward + flotsam.offset - output_value,
+          ..flotsam
+        }
       }));
       self.reward += total_input_value - output_value;
       Ok(())
     }
+  }
+
+  fn brc20(&mut self) -> brc20::TableStore<'_, 'tx> {
+    brc20::TableStore {
+      state: self.brc20_state,
+      events: self.brc20_events,
+      height: self.height,
+      next_event: &mut self.brc20_next_event,
+    }
+  }
+
+  /// BRC-20 effects of an inscription landing in an output (`None`: an OP_RETURN output).
+  fn brc20_landed(&mut self, flotsam: &Flotsam, script: Option<&Script>, index: &Index) -> Result {
+    let chain = index.settings.chain();
+    let id = flotsam.inscription_id.to_string();
+    let (height, timestamp) = (self.height, self.timestamp);
+    match &flotsam.origin {
+      Origin::New {
+        brc20: Some(operation),
+        reinscription: false,
+        unbound: false,
+        ..
+      } => {
+        if let Some(script) = script {
+          let owner = brc20::owner(chain, script);
+          let mut store = self.brc20();
+          brc20::Brc20 {
+            store: &mut store,
+            height,
+            timestamp,
+          }
+          .inscribe(&id, &owner, operation)?;
+        }
+      }
+      Origin::New { .. } => {}
+      Origin::Old { .. } => {
+        let owner = script.map(|script| brc20::owner(chain, script));
+        let mut store = self.brc20();
+        brc20::Brc20 {
+          store: &mut store,
+          height,
+          timestamp,
+        }
+        .transfer(&id, owner.as_deref())?;
+      }
+    }
+    Ok(())
+  }
+
+  /// BRC-20 effects of an inscription being spent as a fee.
+  fn brc20_spent_as_fee(&mut self, flotsam: &Flotsam, _index: &Index) -> Result {
+    if let Origin::Old { .. } = flotsam.origin {
+      let id = flotsam.inscription_id.to_string();
+      let (height, timestamp) = (self.height, self.timestamp);
+      let mut store = self.brc20();
+      brc20::Brc20 {
+        store: &mut store,
+        height,
+        timestamp,
+      }
+      .spent_as_fee(&id)?;
+    }
+    Ok(())
   }
 
   fn calculate_sat(input_sat_ranges: Option<&Vec<&[u8]>>, input_offset: u64) -> Option<Sat> {
@@ -416,6 +500,7 @@ impl InscriptionUpdater<'_, '_> {
         (false, sequence_number)
       }
       Origin::New {
+        brc20: _,
         cursed,
         fee,
         gallery,

@@ -38,6 +38,8 @@ use {
 
 pub use self::entry::RuneEntry;
 
+pub mod brc20;
+mod brc20_read;
 pub(crate) mod entry;
 pub mod event;
 mod fetcher;
@@ -56,6 +58,8 @@ define_multimap_table! { LATEST_CHILD_SEQUENCE_NUMBER_TO_COLLECTION_SEQUENCE_NUM
 define_multimap_table! { SAT_TO_SEQUENCE_NUMBER, u64, u32 }
 define_multimap_table! { SCRIPT_PUBKEY_TO_OUTPOINT, &[u8], OutPointValue }
 define_multimap_table! { SEQUENCE_NUMBER_TO_CHILDREN, u32, u32 }
+define_table! { BRC20_EVENTS, u64, &str }
+define_table! { BRC20_STATE, &str, &str }
 define_table! { COLLECTION_SEQUENCE_NUMBER_TO_LATEST_CHILD_SEQUENCE_NUMBER, u32, u32 }
 define_table! { GALLERY_SEQUENCE_NUMBERS, u32, () }
 define_table! { HEIGHT_TO_BLOCK_HEADER, u32, &HeaderValue }
@@ -296,6 +300,8 @@ impl Index {
         let tx = database.begin_write()?;
 
         tx.open_table(NUMBER_TO_OFFER)?;
+        tx.open_table(BRC20_EVENTS)?;
+        tx.open_table(BRC20_STATE)?;
 
         tx.commit()?;
 
@@ -327,6 +333,8 @@ impl Index {
         tx.open_table(INSCRIPTION_ID_TO_SEQUENCE_NUMBER)?;
         tx.open_table(INSCRIPTION_NUMBER_TO_SEQUENCE_NUMBER)?;
         tx.open_table(NUMBER_TO_OFFER)?;
+        tx.open_table(BRC20_EVENTS)?;
+        tx.open_table(BRC20_STATE)?;
         tx.open_table(OUTPOINT_TO_RUNE_BALANCES)?;
         tx.open_table(OUTPOINT_TO_UTXO_ENTRY)?;
         tx.open_table(RUNE_ID_TO_RUNE_ENTRY)?;
@@ -372,50 +380,6 @@ impl Index {
           )?;
 
           Self::set_statistic(&mut statistics, Statistic::Schema, SCHEMA_VERSION)?;
-        }
-
-        if settings.index_runes_raw() && settings.chain() == Chain::Mainnet {
-          let rune = Rune(2055900680524219742);
-
-          let id = RuneId { block: 1, tx: 0 };
-          let etching = Txid::all_zeros();
-
-          tx.open_table(RUNE_TO_RUNE_ID)?
-            .insert(rune.store(), id.store())?;
-
-          let mut statistics = tx.open_table(STATISTIC_TO_COUNT)?;
-
-          Self::set_statistic(&mut statistics, Statistic::Runes, 1)?;
-
-          tx.open_table(RUNE_ID_TO_RUNE_ENTRY)?.insert(
-            id.store(),
-            RuneEntry {
-              block: id.block,
-              burned: 0,
-              divisibility: 0,
-              etching,
-              terms: Some(Terms {
-                amount: Some(1),
-                cap: Some(u128::MAX),
-                height: (
-                  Some((SUBSIDY_HALVING_INTERVAL * 4).into()),
-                  Some((SUBSIDY_HALVING_INTERVAL * 5).into()),
-                ),
-                offset: (None, None),
-              }),
-              mints: 0,
-              number: 0,
-              premine: 0,
-              spaced_rune: SpacedRune { rune, spacers: 128 },
-              symbol: Some('\u{29C9}'),
-              timestamp: 0,
-              turbo: true,
-            }
-            .store(),
-          )?;
-
-          tx.open_table(TRANSACTION_ID_TO_RUNE)?
-            .insert(&etching.store(), rune.store())?;
         }
 
         tx.commit()?;

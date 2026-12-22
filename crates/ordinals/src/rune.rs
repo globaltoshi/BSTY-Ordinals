@@ -47,7 +47,13 @@ impl Rune {
     self.0
   }
 
+  /// BSTY Ordinals: block at which BSTY Runes activate on GlobalBoost-Y mainnet.
+  pub const BSTY_FIRST_RUNE_HEIGHT: u32 = 625_000;
+
   pub fn first_rune_height(network: Network) -> u32 {
+    if network == Network::Bitcoin {
+      return Self::BSTY_FIRST_RUNE_HEIGHT;
+    }
     SUBSIDY_HALVING_INTERVAL
       * match network {
         Network::Bitcoin => 4,

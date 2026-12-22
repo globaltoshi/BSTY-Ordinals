@@ -8,12 +8,58 @@ impl Height {
     self.0
   }
 
+  /// BSTY Ordinals: GlobalBoost-Y's genesis block paid 367 BSTY.
+  pub const BSTY_GENESIS_SUBSIDY: u64 = 367 * COIN_VALUE;
+  /// BSTY Ordinals: blocks 1 through 17,290 paid 347 BSTY.
+  pub const BSTY_EARLY_SUBSIDY: u64 = 347 * COIN_VALUE;
+  /// BSTY Ordinals: last block that paid the early 347 BSTY reward.
+  pub const BSTY_EARLY_LAST_HEIGHT: u32 = 17_290;
+
+  /// Block reward in sats. Matches globalboostd: 367 BSTY at genesis, 347 BSTY up to block
+  /// 17,290, 50 BSTY up to block 239,999, then halving every 240,000 blocks.
   pub fn subsidy(self) -> u64 {
-    Epoch::from(self).subsidy()
+    match self.0 {
+      0 => Self::BSTY_GENESIS_SUBSIDY,
+      1..=Self::BSTY_EARLY_LAST_HEIGHT => Self::BSTY_EARLY_SUBSIDY,
+      _ => Epoch::from(self).subsidy(),
+    }
+  }
+
+  /// First sat of the 50 BSTY era, at block 17,291.
+  const fn bsty_fifty_era_starting_sat() -> u64 {
+    Self::BSTY_GENESIS_SUBSIDY + Self::BSTY_EARLY_LAST_HEIGHT as u64 * Self::BSTY_EARLY_SUBSIDY
+  }
+
+  /// Height of a sat issued in epoch 0, whose rewards are not uniform on BSTY.
+  pub fn bsty_epoch_zero_height(sat: Sat) -> Height {
+    let n = sat.n();
+    if n < Self::BSTY_GENESIS_SUBSIDY {
+      Height(0)
+    } else if n < Self::bsty_fifty_era_starting_sat() {
+      Height(1 + u32::try_from((n - Self::BSTY_GENESIS_SUBSIDY) / Self::BSTY_EARLY_SUBSIDY).unwrap())
+    } else {
+      Height(
+        Self::BSTY_EARLY_LAST_HEIGHT
+          + 1
+          + u32::try_from((n - Self::bsty_fifty_era_starting_sat()) / Epoch(0).subsidy()).unwrap(),
+      )
+    }
   }
 
   pub fn starting_sat(self) -> Sat {
     let epoch = Epoch::from(self);
+    if epoch == 0 {
+      return Sat(match self.0 {
+        0 => 0,
+        1..=Self::BSTY_EARLY_LAST_HEIGHT => {
+          Self::BSTY_GENESIS_SUBSIDY + u64::from(self.0 - 1) * Self::BSTY_EARLY_SUBSIDY
+        }
+        _ => {
+          Self::bsty_fifty_era_starting_sat()
+            + u64::from(self.0 - Self::BSTY_EARLY_LAST_HEIGHT - 1) * Epoch(0).subsidy()
+        }
+      });
+    }
     let epoch_starting_sat = epoch.starting_sat();
     let epoch_starting_height = epoch.starting_height();
     epoch_starting_sat + u64::from(self.n() - epoch_starting_height.n()) * epoch.subsidy()
@@ -49,6 +95,39 @@ impl PartialEq<u32> for Height {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn bsty_subsidy_schedule() {
+    assert_eq!(Height(0).subsidy(), 367 * COIN_VALUE);
+    assert_eq!(Height(1).subsidy(), 347 * COIN_VALUE);
+    assert_eq!(Height(17_290).subsidy(), 347 * COIN_VALUE);
+    assert_eq!(Height(17_291).subsidy(), 50 * COIN_VALUE);
+    assert_eq!(Height(239_999).subsidy(), 50 * COIN_VALUE);
+    assert_eq!(Height(240_000).subsidy(), 25 * COIN_VALUE);
+    assert_eq!(Height(480_000).subsidy(), 1_250_000_000);
+    assert_eq!(Height(720_000).subsidy(), 625_000_000);
+  }
+
+  #[test]
+  fn bsty_starting_sats() {
+    assert_eq!(Height(1).starting_sat(), 367 * COIN_VALUE);
+    assert_eq!(Height(17_291).starting_sat(), (367 + 17_290 * 347) * COIN_VALUE);
+    assert_eq!(Height(240_000).starting_sat(), Epoch(1).starting_sat());
+    assert_eq!(Height(480_000).starting_sat(), Epoch(2).starting_sat());
+    // Every sat issued through block 613,527, genesis excluded, is globalboostd's
+    // `gettxoutsetinfo` total of 24,804,180 BSTY.
+    assert_eq!(
+      Height(613_528).starting_sat().n() - 367 * COIN_VALUE,
+      24_804_180 * COIN_VALUE
+    );
+    for h in [0, 1, 2, 17_290, 17_291, 17_292, 239_999, 240_000, 613_527] {
+      let start = Height(h).starting_sat();
+      assert_eq!(start.height(), h);
+      assert_eq!(Sat(start.n() + Height(h).subsidy() - 1).height(), h);
+      assert!(!start.common());
+      assert!(Sat(start.n() + 1).common());
+    }
+  }
 
   #[test]
   fn n() {
