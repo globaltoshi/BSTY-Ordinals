@@ -438,3 +438,5 @@ pre.json { background: #070d18; border: 1px solid var(--border); border-radius: 
   .runes-cta { grid-template-columns: 1fr !important; }
   .btn { white-space: normal; text-align: center; }
 }
+.kb-toc a, .kb-side a { overflow-wrap: anywhere; }
+.kb-toc { min-width: 0; overflow: hidden; }
