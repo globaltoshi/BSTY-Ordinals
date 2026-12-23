@@ -92,6 +92,8 @@ jobs:
     needs: version
     if: needs.version.outputs.new == 'true'
     runs-on: ubuntu-24.04
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: false
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -124,6 +126,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: "{linux-*,macos-*,windows-*,deploy}"
           merge-multiple: true
       - env:
           GH_TOKEN: ${{ github.token }}
