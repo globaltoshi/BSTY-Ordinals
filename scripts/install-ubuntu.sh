@@ -32,6 +32,11 @@ disk_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
 
 say "Updating the system"
 export DEBIAN_FRONTEND=noninteractive
+# A Caddy repository added with an unreadable key stops apt entirely; set it aside.
+if [ -f /etc/apt/sources.list.d/caddy-stable.list ] && ! apt-get update -q >/dev/null 2>&1; then
+  echo "Removing a broken Caddy package source (Ubuntu's own Caddy package is used instead)."
+  rm -f /etc/apt/sources.list.d/caddy-stable.list /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+fi
 apt-get update -q
 apt-get -yq upgrade
 apt-get -yq install ca-certificates curl jq openssl ufw
@@ -120,11 +125,16 @@ docker compose up -d --no-build
 if [ -n "$DOMAIN" ]; then
   say "Setting up HTTPS for $DOMAIN with Caddy"
   if ! command -v caddy >/dev/null; then
-    apt-get -yq install debian-keyring debian-archive-keyring apt-transport-https gpg
-    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
-    apt-get update -q
-    apt-get -yq install caddy
+    # Ubuntu ships Caddy itself; use the Caddy project's repository only if it doesn't.
+    if ! apt-get -yq install caddy; then
+      apt-get -yq install gpg
+      curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      chmod 644 /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+      chmod 644 /etc/apt/sources.list.d/caddy-stable.list
+      apt-get update -q
+      apt-get -yq install caddy
+    fi
   fi
   cat > /etc/caddy/Caddyfile <<EOF
 $DOMAIN {
