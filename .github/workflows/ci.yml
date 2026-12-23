@@ -45,3 +45,34 @@ jobs:
           name: bsty-ord-linux-x86_64
           path: target/release/bsty-ord
           retention-days: 14
+
+  regtest-e2e:
+    needs: test-and-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bsty-ord-linux-x86_64
+          path: bin
+      - name: Install GlobalBoost Core 25
+        run: |
+          set -eu
+          REL=https://github.com/GlobalBoost/GlobalBoost-Y/releases/download/v25.x
+          TGZ=globalboost-25.0.0-x86_64-pc-linux-gnu.tar.gz
+          TGZ_SHA=60ba638934e15137f2aaffdf21da68ba546fb27864bf81ca14fe7b3f75d2e26c
+          MIRROR=https://github.com/GlobalBoo-st/GlobalBoost-Wallet/releases/download/v0.6.0/GlobalBoost_0.6.0_amd64.deb
+          MIRROR_SHA=e0daa848fa119624bb6586fb76a2cf21175c5941fa4b8510e77ed9c19b6e50c1
+          BIN_SHA=d75efe8f5831ea2377bf79ce17f4406b665bd19f0516cf1c95d8d557594d0f2d
+          cd "$RUNNER_TEMP"
+          if curl -fsSL --retry 3 -o core.tgz "$REL/$TGZ" && echo "$TGZ_SHA  core.tgz" | sha256sum -c -; then
+            tar -xzf core.tgz && sudo install -m 0755 x86_64-pc-linux-gnu/globalboostd /usr/local/bin/globalboostd
+          else
+            curl -fsSL --retry 3 -o gb.deb "$MIRROR" && echo "$MIRROR_SHA  gb.deb" | sha256sum -c -
+            dpkg-deb -x gb.deb deb && sudo install -m 0755 deb/usr/bin/globalboostd /usr/local/bin/globalboostd
+          fi
+          echo "$BIN_SHA  /usr/local/bin/globalboostd" | sha256sum -c -
+      - name: Wallet end-to-end on regtest
+        run: |
+          chmod +x bin/bsty-ord scripts/regtest-e2e.sh
+          scripts/regtest-e2e.sh bin/bsty-ord /usr/local/bin/globalboostd

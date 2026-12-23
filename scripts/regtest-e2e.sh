@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# End-to-end test of bsty-ord's wallet against a private GlobalBoost Core regtest chain.
+#
+#   scripts/regtest-e2e.sh path/to/bsty-ord [path/to/globalboostd]
+#
+# Starts globalboostd -regtest and a bsty-ord server, then uses the wallet to:
+# create a wallet, fund it, inscribe a text file, deploy and mint a BRC-20
+# token, and send the inscription to another address. Each step is checked
+# against the indexer's JSON API. Exits non-zero on the first failure.
+set -euo pipefail
+
+ORD=$(realpath "${1:?usage: regtest-e2e.sh path/to/bsty-ord [path/to/globalboostd]}")
+GBD=${2:-$(command -v globalboostd || true)}
+[ -x "$GBD" ] || { echo "globalboostd not found"; exit 1; }
+
+WORK=$(mktemp -d)
+RPC_PORT=18225
+HTTP_PORT=18080
+USER=e2e
+PASS=e2e-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+ORD_URL="http://127.0.0.1:$HTTP_PORT"
+
+cleanup() {
+  [ -n "${ORD_PID:-}" ] && kill "$ORD_PID" 2>/dev/null || true
+  rpc stop >/dev/null 2>&1 || true
+  sleep 2
+  if [ "${KEEP:-}" != 1 ]; then rm -rf "$WORK"; else echo "kept $WORK"; fi
+}
+trap cleanup EXIT
+
+step() { printf '\n== %s\n' "$*"; }
+fail() { echo "FAIL: $*"; [ -f "$WORK/ord.log" ] && tail -40 "$WORK/ord.log"; exit 1; }
+
+rpc() {
+  local method=$1; shift
+  local params
+  params=$(printf '%s\n' "$@" | jq -sc '.')
+  [ $# -eq 0 ] && params='[]'
+  curl -s --user "$USER:$PASS" -H 'content-type: application/json' \
+    --data "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"$method\",\"params\":$params}" \
+    "http://127.0.0.1:$RPC_PORT/" | jq -e -c '.result' || { echo "rpc $method failed" >&2; return 1; }
+}
+
+ord() {
+  "$ORD" --regtest --data-dir "$WORK/ord" \
+    --bitcoin-rpc-url "http://127.0.0.1:$RPC_PORT" \
+    --bitcoin-rpc-username "$USER" --bitcoin-rpc-password "$PASS" "$@"
+}
+
+wallet() { ord wallet --server-url "$ORD_URL" "$@"; }
+
+api() { curl -fsS -H 'Accept: application/json' "$ORD_URL$1"; }
+
+mine() { rpc generatetoaddress "$1" "\"$MINER\"" >/dev/null; wait_index; }
+
+wait_index() {
+  local want got
+  want=$(rpc getblockcount)
+  for _ in $(seq 1 120); do
+    got=$(api /blockcount 2>/dev/null || echo -1)
+    [ "$got" = "$want" ] && return 0
+    sleep 1
+  done
+  fail "indexer stuck at $got, node at $want"
+}
+
+step "start globalboostd -regtest"
+mkdir -p "$WORK/node" "$WORK/ord"
+cat > "$WORK/node/globalboost.conf" <<EOF
+regtest=1
+server=1
+txindex=1
+fallbackfee=0.0001
+[regtest]
+rpcport=$RPC_PORT
+rpcuser=$USER
+rpcpassword=$PASS
+rpcbind=127.0.0.1
+rpcallowip=127.0.0.1
+listen=0
+EOF
+"$GBD" -datadir="$WORK/node" -conf="$WORK/node/globalboost.conf" -daemon
+for _ in $(seq 1 60); do rpc getblockcount >/dev/null 2>&1 && break; sleep 1; done
+rpc getnetworkinfo | jq -c '{version, subversion}'
+
+step "fund a throwaway miner wallet"
+rpc createwallet '"miner"' >/dev/null
+MINER=$(curl -s --user "$USER:$PASS" -H 'content-type: application/json' \
+  --data '{"jsonrpc":"1.0","id":1,"method":"getnewaddress","params":["","bech32"]}' \
+  "http://127.0.0.1:$RPC_PORT/wallet/miner" | jq -r .result)
+echo "miner address $MINER"
+
+step "start bsty-ord server"
+ord --index-addresses --index-runes server --http-port "$HTTP_PORT" > "$WORK/ord.log" 2>&1 &
+ORD_PID=$!
+for _ in $(seq 1 60); do api /blockcount >/dev/null 2>&1 && break; sleep 1; done
+api /status | jq -c '{chain, address_index, rune_index}'
+
+step "create the inscriptions wallet"
+wallet create | jq -e '.mnemonic | split(" ") | length == 12' >/dev/null || fail "no 12-word mnemonic"
+ADDR=$(wallet receive | jq -r '.addresses[0]')
+echo "receive address $ADDR"
+[[ "$ADDR" == bcrt1p* || "$ADDR" == gbrt1p* || "$ADDR" == *1p* ]] || fail "receive address is not taproot: $ADDR"
+
+step "fund it"
+rpc generatetoaddress 10 "\"$ADDR\"" >/dev/null
+mine 101
+wallet balance | tee "$WORK/balance.json"
+jq -e '.cardinal > 0' "$WORK/balance.json" >/dev/null || fail "wallet has no spendable balance"
+
+step "inscribe a text file"
+echo "Hello from BSTY regtest" > "$WORK/hello.txt"
+wallet inscribe --fee-rate 2 --file "$WORK/hello.txt" | tee "$WORK/inscribe.json"
+ID=$(jq -r '.inscriptions[0].id' "$WORK/inscribe.json")
+mine 1
+api "/inscription/$ID" | tee "$WORK/inscription.json" | jq -c '{id, number, content_type, address}'
+jq -e --arg id "$ID" '.id == $id' "$WORK/inscription.json" >/dev/null || fail "inscription $ID not indexed"
+api "/content/$ID" | grep -q "Hello from BSTY regtest" || fail "content does not match"
+wallet inscriptions | jq -e --arg id "$ID" 'map(.inscription) | index($id) != null' >/dev/null \
+  || fail "wallet does not list $ID"
+
+step "deploy and mint a BRC-20 token"
+printf '{"p":"brc-20","op":"deploy","tick":"e2et","max":"21000","lim":"1000"}' > "$WORK/deploy.txt"
+wallet inscribe --fee-rate 2 --file "$WORK/deploy.txt" > /dev/null
+mine 1
+printf '{"p":"brc-20","op":"mint","tick":"e2et","amt":"1000"}' > "$WORK/mint.txt"
+wallet inscribe --fee-rate 2 --file "$WORK/mint.txt" > /dev/null
+mine 1
+api /brc20/ticker/e2et | tee "$WORK/ticker.json" | jq -c '{tick, max, minted, mints, holders}'
+jq -e '.mints == 1 and .holders == 1' "$WORK/ticker.json" >/dev/null || fail "BRC-20 mint not indexed"
+
+step "send the inscription to another address"
+DEST=$(curl -s --user "$USER:$PASS" -H 'content-type: application/json' \
+  --data '{"jsonrpc":"1.0","id":1,"method":"getnewaddress","params":["","bech32m"]}' \
+  "http://127.0.0.1:$RPC_PORT/wallet/miner" | jq -r .result)
+wallet send --fee-rate 2 "$DEST" "$ID" | tee "$WORK/send.json"
+mine 1
+api "/inscription/$ID" | jq -e --arg a "$DEST" '.address == $a' >/dev/null \
+  || fail "inscription did not move to $DEST"
+wallet inscriptions | jq -e --arg id "$ID" 'map(.inscription) | index($id) == null' >/dev/null \
+  || fail "wallet still lists the sent inscription"
+
+step "spending BSTY does not spend inscriptions"
+BEFORE=$(wallet inscriptions | jq length)
+wallet send --fee-rate 2 "$DEST" 1btc > /dev/null
+mine 1
+AFTER=$(wallet inscriptions | jq length)
+[ "$BEFORE" = "$AFTER" ] || fail "an inscription was spent as fees ($BEFORE -> $AFTER)"
+
+printf '\nPASS: regtest end-to-end (inscribe, BRC-20 deploy and mint, send, coin control)\n'

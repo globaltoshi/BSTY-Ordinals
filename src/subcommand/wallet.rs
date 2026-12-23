@@ -30,6 +30,9 @@ pub mod split;
 pub mod sweep;
 pub mod transactions;
 
+/// Public read-only indexer API that wallets use when no --server-url is given.
+pub(crate) const DEFAULT_MAINNET_SERVER_URL: &str = "https://ord-api.globalboo.st/";
+
 #[derive(Debug, Parser)]
 pub(crate) struct WalletCommand {
   #[arg(long, default_value = "ord", help = "Use wallet named <WALLET>.")]
@@ -38,7 +41,7 @@ pub(crate) struct WalletCommand {
   pub(crate) no_sync: bool,
   #[arg(
     long,
-    help = "Use ord running at <SERVER_URL>. [default: http://localhost:80]"
+    help = "Use bsty-ord running at <SERVER_URL>. [default: https://ord-api.globalboo.st on mainnet, http://localhost:80 otherwise]"
   )]
   pub(crate) server_url: Option<Url>,
   #[command(subcommand)]
@@ -115,7 +118,10 @@ impl WalletCommand {
         .as_ref()
         .map(Url::as_str)
         .or(settings.server_url())
-        .unwrap_or("http://127.0.0.1:80")
+        .unwrap_or(match settings.chain() {
+          Chain::Mainnet => DEFAULT_MAINNET_SERVER_URL,
+          _ => "http://127.0.0.1:80",
+        })
         .parse::<Url>()
         .context("invalid server URL")?,
     )?;

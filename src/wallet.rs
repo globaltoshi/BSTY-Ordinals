@@ -645,12 +645,15 @@ impl Wallet {
   }
 
   pub(crate) fn check_version(client: Client) -> Result<Client> {
-    const MIN_VERSION: usize = 280000;
+    // GlobalBoost Core 25 has every wallet RPC this wallet uses: descriptor
+    // wallets, rawtr() descriptors, input_weights in fundrawtransaction and
+    // maxburnamount in sendrawtransaction (all Bitcoin Core 25 or older).
+    const MIN_VERSION: usize = 250000;
 
     let bitcoin_version = client.version()?;
     if bitcoin_version < MIN_VERSION {
       bail!(
-        "Bitcoin Core {} or newer required, current version is {}",
+        "GlobalBoost Core {} or newer required, current version is {}",
         Self::format_bitcoin_core_version(MIN_VERSION),
         Self::format_bitcoin_core_version(bitcoin_version),
       );
