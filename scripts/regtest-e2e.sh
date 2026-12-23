@@ -55,7 +55,8 @@ mine() { rpc generatetoaddress "$1" "\"$MINER\"" >/dev/null; wait_index; }
 
 wait_index() {
   local want got
-  want=$(rpc getblockcount)
+  # bsty-ord's /blockcount is the number of blocks (height + 1).
+  want=$(( $(rpc getblockcount) + 1 ))
   for _ in $(seq 1 120); do
     got=$(api /blockcount 2>/dev/null || echo -1)
     [ "$got" = "$want" ] && return 0
