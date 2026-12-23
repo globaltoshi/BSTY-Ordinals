@@ -25,6 +25,8 @@ jobs:
           cargo test -p ordinals bsty
           cargo test --lib brc20
           cargo test --lib bsty_
+      - name: Website tests
+        run: python3 -m unittest discover -s site/tests -v
       - name: Build bsty-ord
         run: cargo build --release --bin bsty-ord
       - name: Smoke test

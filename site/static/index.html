@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050a14">
+<!--META-->
+<link rel="icon" type="image/svg+xml" href="/assets/img/globalboost-g.svg">
+<link rel="alternate" type="application/feed+json" title="Latest BSTY inscriptions" href="/feed.json">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<div id="banner" hidden></div>
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <a href="/" class="brand" data-link aria-label="BSTY Ordinals home">
+      <img src="/assets/img/globalboost-g.svg" alt="" width="34" height="34">
+      <span class="brand-text"><b>BSTY</b> Ordinals</span>
+    </a>
+    <nav class="mainnav" id="mainnav" aria-label="Main">
+      <div class="nav-item" data-menu="explore">
+        <button class="nav-btn" aria-expanded="false">Explore <i class="chev"></i></button>
+        <div class="mega">
+          <div class="mega-col">
+            <h4>On chain</h4>
+            <a href="/inscriptions" data-link><span class="mi">◈</span><span><b>Inscriptions</b><small>Every artifact on BSTY</small></span></a>
+            <a href="/popular" data-link><span class="mi">★</span><span><b>Most viewed</b><small>What people are looking at</small></span></a>
+            <a href="/live" data-link><span class="mi">●</span><span><b>Live feed</b><small>New inscriptions as they land</small></span></a>
+          </div>
+          <div class="mega-col">
+            <h4>Tokens</h4>
+            <a href="/tokens" data-link><span class="mi">◎</span><span><b>BRC-20 tokens</b><small>bst, nft, gm and more</small></span></a>
+            <a href="/runes" data-link><span class="mi">ᚱ</span><span><b>BSTY Runes</b><small>Activate at block 625,000</small></span></a>
+          </div>
+          <div class="mega-col">
+            <h4>Chain</h4>
+            <a href="/blocks" data-link><span class="mi">▦</span><span><b>Blocks</b><small>Recent blocks and inscriptions</small></span></a>
+            <a href="/search" data-link><span class="mi">⌕</span><span><b>Search</b><small>Numbers, IDs, addresses, tickers</small></span></a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-item" data-menu="learn">
+        <button class="nav-btn" aria-expanded="false">Learn <i class="chev"></i></button>
+        <div class="mega">
+          <div class="mega-col">
+            <h4>Start here</h4>
+            <a href="/learn/what-is-bsty-ordinals" data-link><span class="mi">?</span><span><b>What is BSTY Ordinals?</b><small>The five-minute version</small></span></a>
+            <a href="/learn/history-of-ordinals" data-link><span class="mi">⧗</span><span><b>A short history</b><small>Ordinals, BRC-20 and Runes</small></span></a>
+            <a href="/learn/keeping-inscriptions-safe" data-link><span class="mi">⛨</span><span><b>Keep inscriptions safe</b><small>Don't spend them by accident</small></span></a>
+          </div>
+          <div class="mega-col">
+            <h4>Protocols</h4>
+            <a href="/learn/inscriptions" data-link><span class="mi">◈</span><span><b>Inscriptions</b><small>How content goes on chain</small></span></a>
+            <a href="/learn/bsty-brc-20" data-link><span class="mi">◎</span><span><b>BSTY BRC-20</b><small>Rules for tokens on BSTY</small></span></a>
+            <a href="/learn/runes" data-link><span class="mi">ᚱ</span><span><b>Runes</b><small>The rune protocol</small></span></a>
+          </div>
+          <div class="mega-col">
+            <h4>Reference</h4>
+            <a href="/learn" data-link><span class="mi">▤</span><span><b>Knowledge base</b><small>Every article</small></span></a>
+            <a href="/learn/glossary" data-link><span class="mi">Aa</span><span><b>Glossary</b><small>Terms, plainly explained</small></span></a>
+            <a href="/learn/faq" data-link><span class="mi">…</span><span><b>FAQ</b><small>Common questions</small></span></a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-item" data-menu="ecosystem">
+        <button class="nav-btn" aria-expanded="false">Ecosystem <i class="chev"></i></button>
+        <div class="mega">
+          <div class="mega-col">
+            <h4>GlobalBoost</h4>
+            <a href="https://globalboo.st/" target="_blank" rel="noopener"><span class="mi">G</span><span><b>globalboo.st</b><small>The GlobalBoost-Y network</small></span></a>
+            <a href="https://globalboo.st/coinomics.html" target="_blank" rel="noopener"><span class="mi">%</span><span><b>Coinomics</b><small>Supply and rewards</small></span></a>
+            <a href="https://globalboo.st/blog/" target="_blank" rel="noopener"><span class="mi">✎</span><span><b>Blog</b><small>News and updates</small></span></a>
+            <a href="https://globalboo.st/faq/" target="_blank" rel="noopener"><span class="mi">?</span><span><b>Network FAQ</b><small>About BSTY</small></span></a>
+          </div>
+          <div class="mega-col">
+            <h4>Explorers</h4>
+            <a href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener"><span class="mi">⌕</span><span><b>XXplorer</b><small>Primary block explorer</small></span></a>
+            <a href="https://explorer.globalboo.st/" target="_blank" rel="noopener"><span class="mi">⌕</span><span><b>GlobalBoost-Y explorer</b><small>Backup explorer</small></span></a>
+            <a href="https://xplorer.globalboo.st/" target="_blank" rel="noopener"><span class="mi">⌕</span><span><b>Xplorer</b><small>Alternative explorer</small></span></a>
+            <a href="https://bstyexplorer.globalboost.info/" target="_blank" rel="noopener"><span class="mi">⌕</span><span><b>eIquidus explorer</b><small>Classic explorer</small></span></a>
+          </div>
+          <div class="mega-col">
+            <h4>Use BSTY</h4>
+            <a href="https://globalboo.st/wallets/" target="_blank" rel="noopener"><span class="mi">◧</span><span><b>Download wallet</b><small>GlobalBoost desktop wallet</small></span></a>
+            <a href="https://globalboo.st/miner/" target="_blank" rel="noopener"><span class="mi">⛏</span><span><b>Windows miner</b><small>Mine BSTY on your PC</small></span></a>
+            <a href="https://globalboo.st/how-to-mine-globalboost-bsty/" target="_blank" rel="noopener"><span class="mi">⚙</span><span><b>Mining guide</b><small>Step by step</small></span></a>
+            <a href="https://fsnn.net/" target="_blank" rel="noopener"><span class="mi">▶</span><span><b>FSNN</b><small>Part of the ecosystem</small></span></a>
+            <a href="https://boostr.live/" target="_blank" rel="noopener"><span class="mi">◉</span><span><b>boostr.live</b><small>Meet in your browser</small></span></a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-item" data-menu="build">
+        <button class="nav-btn" aria-expanded="false">Build <i class="chev"></i></button>
+        <div class="mega mega-narrow">
+          <div class="mega-col">
+            <h4>Developers</h4>
+            <a href="/developers" data-link><span class="mi">{ }</span><span><b>API</b><small>JSON endpoints for this site</small></span></a>
+            <a href="/learn/run-your-own-indexer" data-link><span class="mi">▣</span><span><b>Run the indexer</b><small>Docker, one command</small></span></a>
+            <a href="https://github.com/globaltoshi/BSTY-Ordinals" target="_blank" rel="noopener"><span class="mi">⌥</span><span><b>BSTY Ordinals on GitHub</b><small>Indexer and site source</small></span></a>
+            <a href="https://github.com/GlobalBoost/GlobalBoost-Y" target="_blank" rel="noopener"><span class="mi">⌥</span><span><b>GlobalBoost Core</b><small>Node source</small></span></a>
+            <a href="https://globalboo.st/developers/" target="_blank" rel="noopener"><span class="mi">⚑</span><span><b>Developer resources</b><small>globalboo.st/developers</small></span></a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-item" data-menu="trade">
+        <button class="nav-btn" aria-expanded="false">Trade <i class="chev"></i></button>
+        <div class="mega mega-narrow">
+          <div class="mega-col">
+            <h4>Markets</h4>
+            <a href="https://www.biconomy.com/exchange/BSTY_USDT" target="_blank" rel="noopener"><span class="mi">$</span><span><b>Biconomy</b><small>BSTY / USDT</small></span></a>
+            <a href="https://freiexchange.com/market/BSTY/BTC" target="_blank" rel="noopener"><span class="mi">₿</span><span><b>FreiExchange</b><small>BSTY / BTC</small></span></a>
+          </div>
+        </div>
+      </div>
+    </nav>
+    <form class="topsearch" id="topsearch" role="search">
+      <input type="search" name="q" placeholder="Search number, ID, address, ticker…" aria-label="Search" autocomplete="off">
+      <kbd>/</kbd>
+    </form>
+    <a class="btn btn-brand getbsty" href="https://globalboo.st/#get-bsty" target="_blank" rel="noopener">Get BSTY</a>
+    <button class="hamburger" id="hamburger" aria-label="Menu" aria-expanded="false"><span></span><span></span><span></span></button>
+  </div>
+</header>
+<main id="view" tabindex="-1"></main>
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <img src="/assets/img/globalboost-horizontal.svg" alt="GlobalBoost" height="34">
+      <p>BSTY Ordinals indexes every inscription, BRC-20 token and rune on GlobalBoost-Y, straight from the chain. Built in 2014. Built to keep running.</p>
+    </div>
+    <div class="footer-col"><h5>Explore</h5>
+      <a href="/inscriptions" data-link>Inscriptions</a><a href="/tokens" data-link>BRC-20 tokens</a><a href="/runes" data-link>Runes</a><a href="/blocks" data-link>Blocks</a><a href="/live" data-link>Live feed</a>
+    </div>
+    <div class="footer-col"><h5>Learn</h5>
+      <a href="/learn" data-link>Knowledge base</a><a href="/learn/glossary" data-link>Glossary</a><a href="/learn/faq" data-link>FAQ</a><a href="/developers" data-link>API</a><a href="/about" data-link>About this site</a>
+    </div>
+    <div class="footer-col"><h5>Network</h5>
+      <a href="https://globalboo.st/faq/" target="_blank" rel="noopener">FAQ</a><a href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener">XXplorer</a><a href="https://globalboo.st/wallets/" target="_blank" rel="noopener">Wallet</a><a href="https://globalboo.st/coinomics.html" target="_blank" rel="noopener">Coinomics</a>
+    </div>
+    <div class="footer-col"><h5>Developers</h5>
+      <a href="https://github.com/GlobalBoost/GlobalBoost-Y" target="_blank" rel="noopener">Core source</a><a href="https://github.com/GlobalBoo-st" target="_blank" rel="noopener">GitHub</a><a href="https://globalboo.st/developers/" target="_blank" rel="noopener">API</a><a href="https://github.com/globaltoshi/BSTY-Ordinals" target="_blank" rel="noopener">BSTY Ordinals</a>
+    </div>
+    <div class="footer-col"><h5>Ecosystem</h5>
+      <a href="https://boostr.live/" target="_blank" rel="noopener">boostr.live</a><a href="https://fsnn.net/" target="_blank" rel="noopener">FSNN</a><a href="https://www.biconomy.com/exchange/BSTY_USDT" target="_blank" rel="noopener">Biconomy</a><a href="https://freiexchange.com/market/BSTY/BTC" target="_blank" rel="noopener">FreiExchange</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>© GlobalBoost · <span id="footer-height">BSTY block …</span></span>
+    <span><a href="https://globalboo.st/blog/" target="_blank" rel="noopener">Blog</a> · <a href="/about#privacy" data-link>Privacy</a> · <a href="https://globalboo.st/assets/brand/GlobalBoost-Logo-Standards.pdf" target="_blank" rel="noopener">Logo standards</a> · <a href="https://globalboo.st/assets/brand/GlobalBoost-Brand-Kit.zip" target="_blank" rel="noopener">Brand kit</a></span>
+  </div>
+</footer>
+<div id="lightbox" class="lightbox" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="/assets/app.js" defer></script>
+</body>
+</html>

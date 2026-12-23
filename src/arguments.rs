@@ -5,7 +5,9 @@ use {
 
 #[derive(Debug, Parser)]
 #[command(
+  name = "bsty-ord",
   version,
+  about = "BSTY Ordinals: inscriptions, BRC-20 and Runes indexer for GlobalBoost-Y",
   styles = Styles::styled()
     .error(AnsiColor::Red.on_default() | Effects::BOLD)
     .header(AnsiColor::Yellow.on_default() | Effects::BOLD)

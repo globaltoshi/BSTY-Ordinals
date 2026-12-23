@@ -1,0 +1,1083 @@
+/* BSTY Ordinals — public site. Plain JavaScript, no dependencies. */
+(() => {
+  "use strict";
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const view = $("#view");
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const fmt = (n) => (n == null ? "–" : Number(n).toLocaleString("en-US"));
+  const short = (s, a = 8, b = 6) => (s && s.length > a + b + 1 ? `${s.slice(0, a)}…${s.slice(-b)}` : s || "");
+  const bytes = (n) => (n == null ? "–" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`);
+  const ago = (ts) => {
+    if (!ts) return "";
+    const s = Math.max(0, Date.now() / 1000 - ts);
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    if (s < 86400 * 30) return `${Math.floor(s / 86400)} d ago`;
+    return new Date(ts * 1000).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  };
+  const date = (ts) => (ts ? new Date(ts * 1000).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "–");
+  const bsty = (sats) => (sats == null ? "–" : `${(sats / 1e8).toLocaleString("en-US", { maximumFractionDigits: 8 })} BSTY`);
+  const ID_RE = /^[0-9a-f]{64}i\d+$/;
+  const KIND_LABEL = { image: "Image", text: "Text", brc20: "BRC-20", html: "HTML", svg: "SVG", video: "Video", audio: "Audio", pdf: "PDF", model: "3D", other: "Other" };
+
+  let SITE = { hidden: [] };
+  let STATS = null;
+  const hiddenSet = () => new Set(SITE.hidden || []);
+
+  // ------------------------------------------------------------------ data
+  const cache = new Map();
+  async function api(path, { ttl = 15000, fresh = false } = {}) {
+    const hit = cache.get(path);
+    if (!fresh && hit && hit.t > Date.now()) return hit.v;
+    const res = await fetch(path, { headers: { Accept: "application/json" } });
+    if (!res.ok) {
+      const err = new Error(`${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const v = await res.json();
+    cache.set(path, { t: Date.now() + ttl, v });
+    return v;
+  }
+  const ord = (p, opts) => api(`/api/ord${p}`, opts);
+
+  // ------------------------------------------------------------------ analytics beacon
+  const SID_KEY = "bsty_sid";
+  let sid = sessionStorage.getItem(SID_KEY);
+  if (!sid) {
+    sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem(SID_KEY, sid);
+  }
+  let firstHit = true;
+  function beacon(data) {
+    const body = JSON.stringify({ s: sid, ...data });
+    try {
+      if (!navigator.sendBeacon || !navigator.sendBeacon("/api/t", new Blob([body], { type: "application/json" }))) {
+        fetch("/api/t", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true });
+      }
+    } catch (_) {}
+  }
+  function track(kind, item) {
+    let isNew = false;
+    try {
+      isNew = !localStorage.getItem("bsty_seen");
+      localStorage.setItem("bsty_seen", "1");
+    } catch (_) {}
+    beacon({ p: location.pathname, k: kind, i: item || "", r: firstHit ? document.referrer : "", n: firstHit && isNew ? 1 : 0 });
+    firstHit = false;
+  }
+
+  // ------------------------------------------------------------------ ui helpers
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => (t.hidden = true), 2200);
+  }
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Copied");
+    } catch (_) {
+      toast("Copy failed");
+    }
+  }
+  document.addEventListener("click", (e) => {
+    const c = e.target.closest("[data-copy]");
+    if (c) {
+      e.preventDefault();
+      copy(c.dataset.copy);
+    }
+  });
+  const copyBtn = (text) => `<button class="copy" data-copy="${esc(text)}" title="Copy" aria-label="Copy">⧉</button>`;
+  const spinner = () => `<div class="spinner" role="status" aria-label="Loading"></div>`;
+  const errorBox = (msg = "Something went wrong loading this page.") =>
+    `<div class="wrap"><div class="empty"><b>Can't load this right now</b>${esc(msg)}<br><br><a class="btn" href="${esc(location.pathname)}" data-link>Try again</a></div></div>`;
+
+  // Lazy iframes and videos: only load when on screen.
+  const lazyObserver = new IntersectionObserver(
+    (entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        const el = en.target;
+        if (el.dataset.src) {
+          el.src = el.dataset.src;
+          delete el.dataset.src;
+        }
+        lazyObserver.unobserve(el);
+      }
+    },
+    { rootMargin: "200px" }
+  );
+  const hydrate = (root = view) => $$("[data-src]", root).forEach((el) => lazyObserver.observe(el));
+
+  // Pixel art: keep it crisp when small images are shown large.
+  document.addEventListener(
+    "load",
+    (e) => {
+      const img = e.target;
+      if (img.tagName === "IMG" && img.closest(".thumb,.viewer,.sc-card,.lb-stage") && img.naturalWidth && img.naturalWidth <= 128) img.classList.add("pixel");
+    },
+    true
+  );
+
+  // ------------------------------------------------------------------ inscription rendering
+  function brcCard(ins) {
+    let amt = "";
+    try {
+      const j = JSON.parse(ins.snippet || "{}");
+      amt = j.amt || j.max || "";
+    } catch (_) {}
+    const op = ins.brc20?.op || "brc-20";
+    return `<div class="brc"><span class="op ${esc(op)}">${esc(op)}</span><span class="tick">${esc(ins.brc20?.tick || "")}</span>${amt ? `<span class="amt">${esc(fmt(amt))}</span>` : ""}</div>`;
+  }
+  function thumbInner(ins, { live = false } = {}) {
+    if (ins.hidden || hiddenSet().has(ins.id)) return `<div class="icon">⊘<small>Hidden by moderators</small></div>`;
+    const src = `/content/${ins.id}`;
+    switch (ins.kind) {
+      case "image":
+      case "svg":
+        return `<img src="${src}" alt="Inscription ${esc(ins.number)}" loading="lazy" decoding="async">`;
+      case "html":
+        return `<iframe data-src="/preview/${ins.id}" sandbox="allow-scripts" loading="lazy" title="Inscription ${esc(ins.number)}" tabindex="-1"></iframe>`;
+      case "video":
+        return `<video ${live ? "autoplay loop" : ""} muted playsinline preload="metadata" data-src="${src}"></video>`;
+      case "brc20":
+        return brcCard(ins);
+      case "text":
+        return `<div class="txt">${esc((ins.snippet || "").slice(0, 400))}</div>`;
+      case "audio":
+        return `<div class="icon">♫<small>${esc(ins.content_type)}</small></div>`;
+      case "pdf":
+        return `<div class="icon">▤<small>PDF</small></div>`;
+      case "model":
+        return `<div class="icon">⬡<small>3D model</small></div>`;
+      default:
+        return `<div class="icon">◈<small>${esc(ins.content_type || "unknown")}</small></div>`;
+    }
+  }
+  function insCard(ins, { views = false } = {}) {
+    const hidden = ins.hidden || hiddenSet().has(ins.id);
+    return `<a class="ins" href="/inscription/${ins.number}" data-link data-ins="${esc(ins.id)}">
+      ${views && ins.views ? `<span class="views">👁 ${fmt(ins.views)}</span>` : ""}
+      ${ins.reason === "featured" ? `<span class="feat badge gold">Featured</span>` : ""}
+      <div class="thumb${hidden ? " hidden-ins" : ""}">${thumbInner(ins)}</div>
+      <div class="meta"><b>#${fmt(ins.number)}</b><span>${esc(KIND_LABEL[ins.kind] || ins.kind)} · ${bytes(ins.content_length)}</span></div>
+    </a>`;
+  }
+  async function fullViewer(ins) {
+    if (ins.hidden || hiddenSet().has(ins.id)) return `<div class="thumb hidden-ins" style="width:100%;min-height:420px"><div class="icon">⊘<small>This inscription is hidden on this site by its moderators. It still exists on chain.</small></div></div>`;
+    const src = `/content/${ins.id}`;
+    switch (ins.kind) {
+      case "image":
+      case "svg":
+        return `<img src="${src}" alt="Inscription ${esc(ins.number)}">`;
+      case "html":
+        return `<iframe src="/preview/${ins.id}" sandbox="allow-scripts" title="Inscription ${esc(ins.number)}"></iframe>`;
+      case "video":
+        return `<video src="${src}" controls playsinline loop></video>`;
+      case "audio":
+        return `<div style="padding:40px;width:100%"><div class="icon" style="font-size:60px;text-align:center">♫</div><audio src="${src}" controls></audio></div>`;
+      case "pdf":
+        return `<iframe src="${src}" title="PDF" style="background:#fff"></iframe>`;
+      case "brc20":
+      case "text": {
+        let text = ins.snippet || "";
+        if ((ins.content_length || 0) < 200000) {
+          try {
+            text = await (await fetch(src)).text();
+          } catch (_) {}
+        }
+        if (ins.kind === "brc20") {
+          try {
+            text = JSON.stringify(JSON.parse(text), null, 2);
+          } catch (_) {}
+          return `<div style="width:100%">${brcCard(ins)}<pre class="json" style="margin:0 20px 20px">${esc(text)}</pre></div>`;
+        }
+        return `<pre>${esc(text)}</pre>`;
+      }
+      default:
+        return `<div class="icon" style="padding:60px">◈<small>${esc(ins.content_type)}</small><br><a class="btn btn-sm" href="${src}" target="_blank" rel="noopener">Open raw content</a></div>`;
+    }
+  }
+
+  // ------------------------------------------------------------------ lightbox (quick view)
+  const lb = { list: [], i: 0 };
+  async function openLightbox(list, i) {
+    lb.list = list;
+    lb.i = i;
+    const box = $("#lightbox");
+    box.hidden = false;
+    document.body.style.overflow = "hidden";
+    renderLightbox();
+  }
+  async function renderLightbox() {
+    const ins = lb.list[lb.i];
+    const box = $("#lightbox");
+    box.innerHTML = `<div class="lb-top"><b>Inscription #${fmt(ins.number)}</b><span class="muted">${esc(ins.content_type)} · ${bytes(ins.content_length)} · block ${fmt(ins.height)}</span><button class="btn btn-sm" data-lb="close">Close ✕</button></div>
+      <div class="lb-stage">${spinner()}</div>
+      <div class="lb-bottom"><a class="btn btn-brand" href="/inscription/${ins.number}" data-link data-lb="close">Open details</a><button class="btn" data-copy="${location.origin}/inscription/${ins.number}">Copy link</button></div>
+      <button class="lb-arrow prev" data-lb="prev" aria-label="Previous">‹</button><button class="lb-arrow next" data-lb="next" aria-label="Next">›</button>`;
+    $(".lb-stage", box).innerHTML = await fullViewer(ins);
+  }
+  function closeLightbox() {
+    const box = $("#lightbox");
+    box.hidden = true;
+    box.innerHTML = "";
+    document.body.style.overflow = "";
+  }
+  $("#lightbox").addEventListener("click", (e) => {
+    const a = e.target.closest("[data-lb]");
+    if (a) {
+      const act = a.dataset.lb;
+      if (act === "close") return closeLightbox();
+      lb.i = (lb.i + (act === "next" ? 1 : -1) + lb.list.length) % lb.list.length;
+      return renderLightbox();
+    }
+    if (e.target.id === "lightbox" || e.target.classList.contains("lb-stage")) closeLightbox();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!$("#lightbox").hidden) {
+      if (e.key === "Escape") closeLightbox();
+      if (e.key === "ArrowRight") $("[data-lb=next]")?.click();
+      if (e.key === "ArrowLeft") $("[data-lb=prev]")?.click();
+      return;
+    }
+    if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      ($(".hero-search input") || $("#topsearch input")).focus();
+    }
+  });
+
+  // ------------------------------------------------------------------ search
+  async function resolveSearch(q) {
+    q = q.trim();
+    const out = [];
+    if (!q) return out;
+    const lower = q.toLowerCase();
+    if (ID_RE.test(lower)) out.push({ href: `/inscription/${lower}`, label: `Inscription ${short(lower, 10, 6)}`, kind: "Inscription" });
+    if (/^[0-9a-f]{64}$/.test(lower)) out.push({ href: `/inscription/${lower}i0`, label: `First inscription in transaction ${short(lower)}`, kind: "Transaction" });
+    if (/^\d+$/.test(q)) {
+      const n = Number(q);
+      out.push({ href: `/inscription/${n}`, label: `Inscription #${fmt(n)}`, kind: "Inscription" });
+      if (!STATS || n <= STATS.height) out.push({ href: `/block/${n}`, label: `Block ${fmt(n)}`, kind: "Block" });
+    }
+    if (/^(gb1[02-9ac-hj-np-z]{8,90}|[XYxy][1-9A-HJ-NP-Za-km-z]{25,40})$/.test(q)) out.push({ href: `/address/${q}`, label: `Address ${short(q, 10, 8)}`, kind: "Address" });
+    try {
+      const toks = await api("/api/ord/brc20/tickers", { ttl: 60000 });
+      toks.filter((t) => t.tick.includes(lower)).slice(0, 5).forEach((t) => out.push({ href: `/token/${t.tick}`, label: `${t.display} token · ${fmt(t.holders)} holders`, kind: "BRC-20" }));
+    } catch (_) {}
+    if (q.length >= 2) {
+      try {
+        const kb = await api(`/api/kb/search?q=${encodeURIComponent(q)}`, { ttl: 60000 });
+        kb.slice(0, 4).forEach((a) => out.push({ href: `/learn/${a.slug}`, label: a.title, kind: "Learn" }));
+      } catch (_) {}
+    }
+    return out;
+  }
+  async function submitSearch(q) {
+    q = q.trim();
+    if (!q) return;
+    beacon({ e: "search", v: q });
+    const results = await resolveSearch(q);
+    const exact = results.find((r) => r.kind !== "Learn" && r.kind !== "BRC-20") || (results.length === 1 ? results[0] : null);
+    if (exact && (ID_RE.test(q.toLowerCase()) || /^\d+$/.test(q) === false || results.length === 1) && exact.kind !== "Block") return go(exact.href);
+    go(`/search?q=${encodeURIComponent(q)}`);
+  }
+  $("#topsearch").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitSearch(e.target.q.value);
+    e.target.q.value = "";
+    e.target.q.blur();
+  });
+
+  // ------------------------------------------------------------------ navigation chrome
+  const nav = $("#mainnav");
+  $$(".nav-item", nav).forEach((item) => {
+    const btn = $(".nav-btn", item);
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = !item.classList.contains("open");
+      $$(".nav-item.open", nav).forEach((x) => {
+        x.classList.remove("open");
+        $(".nav-btn", x).setAttribute("aria-expanded", "false");
+      });
+      if (open) {
+        item.classList.add("open");
+        btn.setAttribute("aria-expanded", "true");
+      }
+    });
+    item.addEventListener("mouseenter", () => {
+      if (matchMedia("(min-width: 1021px) and (hover: hover)").matches) {
+        $$(".nav-item.open", nav).forEach((x) => x !== item && x.classList.remove("open"));
+        item.classList.add("open");
+      }
+    });
+    item.addEventListener("mouseleave", () => {
+      if (matchMedia("(min-width: 1021px) and (hover: hover)").matches) item.classList.remove("open");
+    });
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".nav-item")) $$(".nav-item.open", nav).forEach((x) => x.classList.remove("open"));
+  });
+  $("#hamburger").addEventListener("click", () => {
+    const open = !nav.classList.contains("open");
+    nav.classList.toggle("open", open);
+    $("#hamburger").setAttribute("aria-expanded", String(open));
+    document.body.style.overflow = open ? "hidden" : "";
+  });
+  function closeMobileNav() {
+    nav.classList.remove("open");
+    $$(".nav-item.open", nav).forEach((x) => x.classList.remove("open"));
+    document.body.style.overflow = "";
+  }
+
+  // ------------------------------------------------------------------ router
+  const routes = [];
+  const route = (re, fn) => routes.push([re, fn]);
+  let cleanup = [];
+  const onLeave = (fn) => cleanup.push(fn);
+
+  function go(href, { replace = false } = {}) {
+    if (replace) history.replaceState({}, "", href);
+    else history.pushState({}, "", href);
+    render();
+  }
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target === "_blank") return;
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin || url.pathname.startsWith("/content/") || url.pathname.startsWith("/admin") || url.pathname.startsWith("/feed")) return;
+    if (a.closest(".ins") && e.target.closest(".ins") && a.dataset.ins && a.closest(".ins-grid[data-quick]")) {
+      // Quick view on gallery pages.
+      e.preventDefault();
+      const grid = a.closest(".ins-grid");
+      const list = grid._items || [];
+      const i = list.findIndex((x) => x.id === a.dataset.ins);
+      if (i >= 0) return openLightbox(list, i);
+    }
+    e.preventDefault();
+    closeMobileNav();
+    if (url.pathname + url.search === location.pathname + location.search && url.hash) {
+      document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    go(url.pathname + url.search + url.hash);
+  });
+  window.addEventListener("popstate", render);
+
+  async function render() {
+    cleanup.forEach((fn) => {
+      try {
+        fn();
+      } catch (_) {}
+    });
+    cleanup = [];
+    closeLightbox();
+    const path = decodeURIComponent(location.pathname).replace(/\/+$/, "") || "/";
+    const params = new URLSearchParams(location.search);
+    for (const [re, fn] of routes) {
+      const m = path.match(re);
+      if (m) {
+        view.innerHTML = spinner();
+        window.scrollTo({ top: 0, behavior: "instant" });
+        try {
+          await fn(m, params);
+        } catch (err) {
+          console.error(err);
+          view.innerHTML = err.status === 404 ? notFound() : errorBox();
+        }
+        hydrate();
+        if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+        return;
+      }
+    }
+    view.innerHTML = notFound();
+    track("404", path);
+  }
+  const notFound = () => `<div class="wrap"><div class="empty" style="padding:100px 20px"><b>Nothing here</b>That page doesn't exist, or the inscription hasn't been indexed yet.<br><br><a class="btn btn-brand" href="/" data-link>Back to the home page</a></div></div>`;
+  const setTitle = (t) => (document.title = t ? `${t} · BSTY Ordinals` : "BSTY Ordinals · Inscriptions, BRC-20 and Runes on GlobalBoost-Y");
+
+  // ------------------------------------------------------------------ pages: home
+  route(/^\/$/, async () => {
+    setTitle("");
+    track("home");
+    const [stats, show, latest, tokens, kb] = await Promise.all([
+      api("/api/stats").catch(() => null),
+      api("/api/showcase").catch(() => ({ items: [] })),
+      api("/api/inscriptions?kind=visual&size=12").catch(() => ({ items: [] })),
+      api("/api/ord/brc20/tickers", { ttl: 60000 }).catch(() => []),
+      api("/api/kb", { ttl: 60000 }).catch(() => []),
+    ]);
+    STATS = stats;
+    const s = stats || {};
+    const items = show.items || [];
+    const pick = (slugs) => slugs.map((sl) => kb.find((a) => a.slug === sl)).filter(Boolean);
+    const learn = pick(["what-is-bsty-ordinals", "history-of-ordinals", "bsty-brc-20", "keeping-inscriptions-safe"]);
+    view.innerHTML = `
+    <section class="hero"><div class="stars"></div><div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span> Live on GlobalBoost-Y · block ${fmt(s.height)}</span>
+          <h1><span class="grad">${esc(SITE.hero_title || "Digital artifacts on a blockchain built in 2014.")}</span></h1>
+          <p class="lead">${esc(SITE.hero_subtitle || "")}</p>
+          <form class="hero-search" id="hero-search" role="search">
+            <input name="q" type="search" placeholder="Inscription number, ID, address, ticker or keyword" aria-label="Search inscriptions" autocomplete="off">
+            <button class="btn btn-brand">Search</button>
+          </form>
+          <div class="hero-ctas">
+            <a class="btn btn-blue" href="/inscriptions" data-link>Browse ${fmt(s.inscriptions)} inscriptions</a>
+            <a class="btn" href="/tokens" data-link>BRC-20 tokens</a>
+            <a class="btn btn-ghost" href="/learn/what-is-bsty-ordinals" data-link>New here? Start with the basics →</a>
+          </div>
+        </div>
+        <div class="showcase" id="showcase" aria-roledescription="carousel" aria-label="Most popular inscriptions">
+          <div class="sc-glow"></div><div class="sc-stage"></div>
+          <div class="sc-nav"><button class="sc-arrow" data-sc="-1" aria-label="Previous">‹</button><div class="sc-dots"></div><button class="sc-arrow" data-sc="1" aria-label="Next">›</button></div>
+        </div>
+      </div>
+      <div class="statbar">
+        <div class="stat"><div class="v">${fmt(s.inscriptions)}</div><div class="l">Inscriptions</div></div>
+        <div class="stat"><div class="v">${fmt(s.tokens)}</div><div class="l">BRC-20 tokens</div></div>
+        <div class="stat"><div class="v">${fmt(s.height)}</div><div class="l">Block height</div></div>
+        <div class="stat"><div class="v">${s.runes_activation ? fmt(s.runes_activation.blocks_left) : "–"}</div><div class="l">Blocks until Runes</div></div>
+      </div>
+    </div></section>
+
+    <section class="section"><div class="wrap">
+      <div class="section-head"><div><h2>Latest inscriptions</h2><p>Freshly inscribed images, art and pages on BSTY.</p></div><a class="btn" href="/inscriptions" data-link>View all →</a></div>
+      <div class="ins-grid" data-quick id="latest-grid">${(latest.items || []).map((i) => insCard(i)).join("")}</div>
+    </div></section>
+
+    <section class="section"><div class="wrap split">
+      <div class="panel">
+        <div class="section-head" style="margin-bottom:8px"><div><h2 style="font-size:20px">BRC-20 tokens</h2><p>Fungible tokens written as inscriptions.</p></div><a class="btn btn-sm" href="/tokens" data-link>All tokens</a></div>
+        ${tokens.length ? tokens.slice(0, 5).map((t) => `<a class="list-row" href="/token/${esc(t.tick)}" data-link style="color:inherit;text-decoration:none">
+          <span class="tick-badge"><span class="ava">${esc(t.display.slice(0, 3))}</span>${esc(t.display)}</span>
+          <span style="flex:1;max-width:200px"><span class="progress"><i style="width:${Math.min(100, t.progress * 100).toFixed(1)}%"></i></span><small class="muted">${(t.progress * 100).toFixed(1)}% minted</small></span>
+          <span class="muted" style="text-align:right">${fmt(t.holders)} holders</span></a>`).join("") : `<div class="empty">No tokens yet.</div>`}
+      </div>
+      <div class="panel" id="daily-panel"><h2 style="font-size:20px;margin:0 0 4px">Inscription of the day</h2><p class="muted" style="margin:0 0 14px">A new pick from the chain every day.</p>
+        ${show.daily ? `<a href="/inscription/${show.daily.number}" data-link class="ins" style="max-width:320px">${`<div class="thumb">${thumbInner(show.daily)}</div><div class="meta"><b>#${fmt(show.daily.number)}</b><span>${esc(show.daily.content_type)}</span></div>`}</a>` : `<div class="empty">Nothing yet.</div>`}
+      </div>
+    </div></section>
+
+    <section class="section"><div class="wrap">
+      <div class="panel" style="display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;background:radial-gradient(500px 200px at 90% 0%, rgba(167,139,250,.18), transparent 70%), var(--panel)">
+        <div><span class="badge purple">Coming to BSTY</span><h2 style="margin:10px 0 6px;font-size:24px">BSTY Runes activate at block ${fmt(625000)}</h2>
+        <p class="muted" style="margin:0">Runes are a lighter way to make tokens. About ${s.runes_activation?.eta ? fmt(Math.max(0, Math.round((s.runes_activation.eta - Date.now() / 1000) / 86400))) + " days" : "a little while"} to go: ${s.runes_activation?.eta ? new Date(s.runes_activation.eta * 1000).toLocaleDateString("en-US", { dateStyle: "long" }) : ""}, estimated.</p></div>
+        <a class="btn" href="/runes" data-link>Countdown and details →</a>
+      </div>
+    </div></section>
+
+    <section class="section"><div class="wrap">
+      <div class="section-head"><div><h2>Learn</h2><p>Everything about inscriptions, tokens and runes, in plain language.</p></div><a class="btn" href="/learn" data-link>Knowledge base →</a></div>
+      <div class="grid-4">${learn.map((a) => `<a class="eco" href="/learn/${a.slug}" data-link><span class="mi">▤</span><b>${esc(a.title)}</b><small>${esc(a.summary)}</small></a>`).join("")}</div>
+    </div></section>
+
+    <section class="section"><div class="wrap">
+      <div class="section-head"><div><h2>The GlobalBoost ecosystem</h2><p>One blockchain, an ecosystem of utility.</p></div><a class="btn" href="https://globalboo.st/" target="_blank" rel="noopener">globalboo.st ↗</a></div>
+      <div class="eco-grid">
+        <a class="eco" href="https://globalboo.st/wallets/" target="_blank" rel="noopener"><span class="mi">◧</span><b>GlobalBoost Wallet</b><small>Send, receive and mine BSTY from your desktop.</small></a>
+        <a class="eco" href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener"><span class="mi">⌕</span><b>XXplorer</b><small>See every block. Verify the chain.</small></a>
+        <a class="eco" href="https://globalboo.st/miner/" target="_blank" rel="noopener"><span class="mi">⛏</span><b>Mine BSTY</b><small>Secure the chain with your CPU.</small></a>
+        <a class="eco" href="https://boostr.live/" target="_blank" rel="noopener"><span class="mi">◉</span><b>boostr.live</b><small>Meet in your browser.</small></a>
+        <a class="eco" href="https://fsnn.net/" target="_blank" rel="noopener"><span class="mi">▶</span><b>FSNN</b><small>Part of the GlobalBoost ecosystem.</small></a>
+      </div>
+    </div></section>`;
+    $("#latest-grid")._items = latest.items || [];
+    $("#hero-search").addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitSearch(e.target.q.value);
+    });
+    mountShowcase($("#showcase"), items);
+  });
+
+  function mountShowcase(el, items) {
+    const stage = $(".sc-stage", el);
+    const dots = $(".sc-dots", el);
+    if (!items.length) {
+      stage.innerHTML = `<div class="empty" style="padding-top:150px">The showcase fills up as inscriptions get indexed.</div>`;
+      $(".sc-nav", el).hidden = true;
+      return;
+    }
+    stage.innerHTML = items
+      .map(
+        (ins, i) => `<div class="sc-card" data-i="${i}" role="group" aria-label="Inscription ${ins.number}">
+        <div class="media">${thumbInner(ins, { live: true })}</div>
+        <div class="cap"><div><b>#${fmt(ins.number)}</b><small>${esc(KIND_LABEL[ins.kind] || ins.kind)} · block ${fmt(ins.height)}</small></div>
+        ${ins.reason === "featured" ? `<span class="badge gold">Featured</span>` : ins.reason === "popular" ? `<span class="badge red">Popular</span>` : `<span class="badge">New</span>`}</div></div>`
+      )
+      .join("");
+    dots.innerHTML = items.map((_, i) => `<button aria-label="Show ${i + 1}" data-dot="${i}"></button>`).join("");
+    $$("img", stage).forEach((img, i) => {
+      img.loading = "eager";
+      if (i < 3) img.fetchPriority = "high";
+    });
+    const cards = $$(".sc-card", stage);
+    let cur = 0;
+    const n = items.length;
+    function layout() {
+      cards.forEach((c, i) => {
+        let d = i - cur;
+        if (d > n / 2) d -= n;
+        if (d < -n / 2) d += n;
+        const ad = Math.abs(d);
+        const x = d * 150;
+        const z = -ad * 190;
+        const ry = d * -28;
+        c.style.transform = `translateX(${x}px) translateZ(${z}px) rotateY(${ry}deg)`;
+        c.style.opacity = ad > 3 ? 0 : 1 - ad * 0.18;
+        c.style.zIndex = 100 - ad;
+        c.style.filter = ad ? `brightness(${1 - ad * 0.2})` : "none";
+        c.style.pointerEvents = ad > 3 ? "none" : "auto";
+        c.classList.toggle("center", d === 0);
+        const media = $("[data-src]", c);
+        if (media && ad <= 2) {
+          media.src = media.dataset.src;
+          delete media.dataset.src;
+        }
+      });
+      $$("button", dots).forEach((b, i) => b.classList.toggle("on", i === cur));
+    }
+    const step = (k) => {
+      cur = (cur + k + n) % n;
+      layout();
+    };
+    let timer = setInterval(() => step(1), 4200);
+    const pause = () => clearInterval(timer);
+    const resume = () => {
+      clearInterval(timer);
+      timer = setInterval(() => step(1), 4200);
+    };
+    el.addEventListener("mouseenter", pause);
+    el.addEventListener("mouseleave", resume);
+    onLeave(() => clearInterval(timer));
+    el.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-sc]");
+      if (a) return step(Number(a.dataset.sc));
+      const d = e.target.closest("[data-dot]");
+      if (d) {
+        cur = Number(d.dataset.dot);
+        return layout();
+      }
+      const c = e.target.closest(".sc-card");
+      if (c) {
+        const i = Number(c.dataset.i);
+        if (i === cur) go(`/inscription/${items[i].number}`);
+        else {
+          cur = i;
+          layout();
+        }
+      }
+    });
+    let x0 = null;
+    el.addEventListener("touchstart", (e) => (x0 = e.touches[0].clientX), { passive: true });
+    el.addEventListener("touchend", (e) => {
+      if (x0 == null) return;
+      const dx = e.changedTouches[0].clientX - x0;
+      if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+      x0 = null;
+    });
+    layout();
+  }
+
+  // ------------------------------------------------------------------ pages: inscriptions gallery
+  route(/^\/inscriptions$/, async (_, params) => {
+    setTitle("Inscriptions");
+    track("inscriptions");
+    const stats = STATS || (await api("/api/stats").catch(() => ({ kinds: {} })));
+    const kinds = stats.kinds || {};
+    const state = { kind: params.get("kind") || "", sort: params.get("sort") || "newest", q: params.get("q") || "", page: 0, items: [] };
+    const all = Object.values(kinds).reduce((a, b) => a + b, 0);
+    const chip = (k, label, n) => `<button class="chip${state.kind === k ? " on" : ""}" data-kind="${k}">${label}${n != null ? `<span class="n">${fmt(n)}</span>` : ""}</button>`;
+    view.innerHTML = `<div class="wrap">
+      <div class="page-head"><h1>Inscriptions</h1><p>Every digital artifact inscribed on GlobalBoost-Y, newest first. Click one for a quick look.</p></div>
+      <div class="toolbar">
+        <div class="chips" id="kind-chips">${chip("", "All", all)}${chip("visual", "Art & images", (kinds.image || 0) + (kinds.svg || 0) + (kinds.html || 0) + (kinds.video || 0))}${chip("image", "Images", kinds.image)}${chip("text", "Text", kinds.text)}${chip("brc20", "BRC-20", kinds.brc20)}${chip("html", "HTML", kinds.html)}${chip("video", "Video", kinds.video)}${chip("svg", "SVG", kinds.svg)}${kinds.audio ? chip("audio", "Audio", kinds.audio) : ""}${chip("pdf", "PDF", kinds.pdf)}${chip("other", "Other", kinds.other)}</div>
+        <div class="right">
+          <input class="input" id="gq" type="search" placeholder="Filter by text…" value="${esc(state.q)}" style="width:180px">
+          <select id="gsort" aria-label="Sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="largest">Largest</option><option value="smallest">Smallest</option></select>
+        </div>
+      </div>
+      <p class="count" id="gcount"></p>
+      <div class="ins-grid" id="grid" data-quick></div>
+      <div class="loadmore"><button class="btn" id="more" hidden>Load more</button></div>
+    </div>`;
+    $("#gsort").value = state.sort;
+    const grid = $("#grid");
+    async function load(reset) {
+      if (reset) {
+        state.page = 0;
+        state.items = [];
+        grid.innerHTML = "";
+      }
+      $("#more").hidden = true;
+      const qs = new URLSearchParams({ kind: state.kind, sort: state.sort, q: state.q, page: state.page, size: 48 });
+      const data = await api(`/api/inscriptions?${qs}`);
+      state.items.push(...data.items);
+      grid._items = state.items;
+      grid.insertAdjacentHTML("beforeend", data.items.map((i) => insCard(i)).join(""));
+      hydrate(grid);
+      $("#gcount").textContent = `${fmt(data.total)} inscriptions`;
+      $("#more").hidden = !data.more;
+      if (!data.total) grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>No inscriptions match</b>Try another filter.</div>`;
+    }
+    const sync = () => {
+      const qs = new URLSearchParams();
+      if (state.kind) qs.set("kind", state.kind);
+      if (state.sort !== "newest") qs.set("sort", state.sort);
+      if (state.q) qs.set("q", state.q);
+      history.replaceState({}, "", `/inscriptions${qs.toString() ? "?" + qs : ""}`);
+    };
+    $("#kind-chips").addEventListener("click", (e) => {
+      const c = e.target.closest("[data-kind]");
+      if (!c) return;
+      state.kind = c.dataset.kind;
+      $$(".chip", $("#kind-chips")).forEach((x) => x.classList.toggle("on", x === c));
+      sync();
+      load(true);
+    });
+    $("#gsort").addEventListener("change", (e) => {
+      state.sort = e.target.value;
+      sync();
+      load(true);
+    });
+    let t;
+    $("#gq").addEventListener("input", (e) => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        state.q = e.target.value.trim();
+        sync();
+        load(true);
+      }, 300);
+    });
+    $("#more").addEventListener("click", () => {
+      state.page++;
+      load(false);
+    });
+    const io = new IntersectionObserver((en) => en[0].isIntersecting && !$("#more").hidden && $("#more").click(), { rootMargin: "600px" });
+    io.observe($("#more"));
+    onLeave(() => io.disconnect());
+    await load(true);
+  });
+
+  // ------------------------------------------------------------------ pages: inscription detail
+  route(/^\/inscription\/([^/]+)$/, async (m) => {
+    const key = m[1];
+    const [ins, detail] = await Promise.all([api(`/api/inscription?id=${encodeURIComponent(key)}`), ord(`/inscription/${encodeURIComponent(key)}`, { ttl: 60000 })]);
+    setTitle(`Inscription #${fmt(ins.number)}`);
+    track("inscription", ins.id);
+    const txid = ins.id.slice(0, 64);
+    const [output] = (detail.satpoint || "").split(":").length ? [detail.satpoint.split(":").slice(0, 2).join(":")] : [""];
+    const tokenLink = ins.brc20 ? `<a href="/token/${esc(ins.brc20.tick)}" data-link>${esc(ins.brc20.tick)}</a>` : "";
+    const shareText = encodeURIComponent(`Inscription #${ins.number} on BSTY Ordinals`);
+    const shareUrl = encodeURIComponent(`${location.origin}/inscription/${ins.number}`);
+    view.innerHTML = `<div class="wrap">
+      <div class="page-head" style="padding-bottom:16px">
+        <div class="crumbs"><a href="/inscriptions" data-link>Inscriptions</a> / #${fmt(ins.number)}</div>
+        <div class="detail-title"><h1>Inscription #${fmt(ins.number)}</h1><span class="badge">${esc(KIND_LABEL[ins.kind] || ins.kind)}</span>${ins.brc20 ? `<span class="badge gold">BRC-20 ${esc(ins.brc20.op)}</span>` : ""}</div>
+        <p class="muted">Inscribed ${date(ins.timestamp)}${Date.now() / 1000 - ins.timestamp < 2592000 ? ` (${ago(ins.timestamp)})` : ""} at block <a href="/block/${ins.height}" data-link>${fmt(ins.height)}</a>${ins.views ? ` · ${fmt(ins.views)} views` : ""}</p>
+      </div>
+      <div class="detail">
+        <div>
+          <div class="viewer" id="viewer">${spinner()}</div>
+          <div class="viewer-tools">
+            <a class="btn btn-sm" href="/content/${ins.id}" target="_blank" rel="noopener">Raw content ↗</a>
+            ${ins.kind === "html" ? `<a class="btn btn-sm" href="/preview/${ins.id}" target="_blank" rel="noopener">Full screen ↗</a>` : ""}
+            <button class="btn btn-sm" data-copy="${location.origin}/inscription/${ins.number}">Copy link</button>
+            <a class="btn btn-sm" href="https://x.com/intent/post?text=${shareText}&url=${shareUrl}" target="_blank" rel="noopener">Share on X</a>
+          </div>
+          <div class="pager">
+            ${detail.previous ? `<a class="btn" href="/inscription/${detail.number - 1}" data-link>← #${fmt(detail.number - 1)}</a>` : ""}
+            ${detail.next ? `<a class="btn" href="/inscription/${detail.number + 1}" data-link>#${fmt(detail.number + 1)} →</a>` : ""}
+          </div>
+        </div>
+        <aside>
+          ${ins.brc20 ? `<div class="callout-box gold"><b>BRC-20 ${esc(ins.brc20.op)}</b> for the ${tokenLink} token. <a href="/token/${esc(ins.brc20.tick)}" data-link>See the token's supply, holders and activity →</a></div>` : ""}
+          <div class="panel" style="padding:6px 20px">
+          <dl class="facts">
+            <dt>Number</dt><dd>${fmt(ins.number)}</dd>
+            <dt>ID</dt><dd class="mono">${short(ins.id, 14, 10)} ${copyBtn(ins.id)}</dd>
+            <dt>Owner</dt><dd class="mono">${detail.address ? `<a href="/address/${esc(detail.address)}" data-link>${short(detail.address, 12, 8)}</a> ${copyBtn(detail.address)}` : "Unknown"}</dd>
+            <dt>Content</dt><dd>${esc(ins.content_type)}</dd>
+            <dt>Size</dt><dd>${bytes(ins.content_length)}</dd>
+            <dt>Block</dt><dd><a href="/block/${ins.height}" data-link>${fmt(ins.height)}</a></dd>
+            <dt>Time</dt><dd>${date(ins.timestamp)}</dd>
+            <dt>Fee</dt><dd>${fmt(detail.fee)} sats</dd>
+            <dt>Value</dt><dd>${bsty(detail.value)}</dd>
+            <dt>Reveal tx</dt><dd class="mono">${short(txid, 12, 8)} ${copyBtn(txid)}</dd>
+            <dt>Location</dt><dd class="mono">${short(output, 12, 10)} ${copyBtn(detail.satpoint || "")}</dd>
+            ${detail.parents?.length ? `<dt>Parents</dt><dd>${detail.parents.map((p) => `<a href="/inscription/${p}" data-link class="mono">${short(p, 8, 6)}</a>`).join(" ")}</dd>` : ""}
+            ${detail.child_count ? `<dt>Children</dt><dd>${fmt(detail.child_count)}</dd>` : ""}
+            ${detail.metaprotocol ? `<dt>Metaprotocol</dt><dd>${esc(detail.metaprotocol)}</dd>` : ""}
+          </dl></div>
+          ${detail.children?.length ? `<h3 style="margin:22px 0 10px;font-size:16px">Children</h3><div class="ins-grid" id="children"></div>` : ""}
+          <p class="dim" style="font-size:13px;margin-top:16px">Inscriptions live on individual BSTY sats. To keep this one, don't spend the output it sits in by accident. <a href="/learn/keeping-inscriptions-safe" data-link>How to keep inscriptions safe →</a></p>
+        </aside>
+      </div></div>`;
+    $("#viewer").innerHTML = await fullViewer(ins);
+    if (detail.children?.length) {
+      const kids = await api(`/api/inscriptions?ids=${detail.children.slice(0, 24).join(",")}&size=24`);
+      $("#children").innerHTML = kids.items.map((k) => insCard(k)).join("");
+      hydrate($("#children"));
+    }
+  });
+
+  // ------------------------------------------------------------------ pages: popular
+  route(/^\/popular$/, async (_, params) => {
+    setTitle("Most viewed");
+    track("popular");
+    const days = params.get("days") || "7";
+    const data = await api(`/api/popular?days=${days}&limit=48`);
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Most viewed</h1><p>The inscriptions visitors look at most on this site.</p></div>
+      <div class="toolbar"><div class="chips">${[["1", "24 hours"], ["7", "7 days"], ["30", "30 days"], ["365", "Year"]].map(([d, l]) => `<a class="chip${d === days ? " on" : ""}" href="/popular?days=${d}" data-link>${l}</a>`).join("")}</div></div>
+      ${data.items.length ? `<div class="ins-grid lg" id="pop" data-quick>${data.items.map((i) => insCard(i, { views: true })).join("")}</div>` : `<div class="empty"><b>No views counted yet</b>As people browse, the most viewed inscriptions show up here. Meanwhile, <a href="/inscriptions" data-link>browse all inscriptions</a>.</div>`}</div>`;
+    if ($("#pop")) $("#pop")._items = data.items;
+  });
+
+  // ------------------------------------------------------------------ pages: live
+  route(/^\/live$/, async () => {
+    setTitle("Live feed");
+    track("live");
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Live feed <span class="livepill" style="vertical-align:middle;margin-left:8px">Live</span></h1><p>New inscriptions and token activity appear here as blocks arrive. This page refreshes itself.</p></div>
+      <div class="split"><div><div class="section-head"><h2 style="font-size:20px">Newest inscriptions</h2><span class="muted" id="live-h"></span></div><div class="ins-grid" id="live-grid" data-quick></div></div>
+      <div class="panel"><h2 style="font-size:20px;margin:0 0 10px">BRC-20 activity</h2><div class="event-list" id="live-ev"></div></div></div></div>`;
+    let lastTop = null;
+    async function tick() {
+      const [list, ev, stats] = await Promise.all([api("/api/inscriptions?size=24", { fresh: true }), api("/api/ord/brc20/events?limit=25", { fresh: true }).catch(() => []), api("/api/stats", { fresh: true }).catch(() => null)]);
+      if (stats) $("#live-h").textContent = `Block ${fmt(stats.height)}`;
+      const top = list.items[0]?.id;
+      if (top !== lastTop) {
+        if (lastTop) toast("New inscriptions arrived");
+        lastTop = top;
+        $("#live-grid").innerHTML = list.items.map((i) => insCard(i)).join("");
+        $("#live-grid")._items = list.items;
+        hydrate($("#live-grid"));
+      }
+      $("#live-ev").innerHTML = ev.length ? ev.map(eventRow).join("") : `<div class="empty">No token activity yet.</div>`;
+    }
+    await tick();
+    const t = setInterval(() => tick().catch(() => {}), 20000);
+    onLeave(() => clearInterval(t));
+  });
+
+  // ------------------------------------------------------------------ pages: tokens
+  route(/^\/tokens$/, async () => {
+    setTitle("BRC-20 tokens");
+    track("tokens");
+    const toks = await api("/api/ord/brc20/tickers", { ttl: 30000 });
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>BRC-20 tokens</h1><p>Fungible tokens deployed and minted as inscriptions on BSTY. BSTY accepts tickers of 1 to 4 characters and the <code>amt</code> supply field used by the first BSTY tokens. <a href="/learn/bsty-brc-20" data-link>Read the rules →</a></p></div>
+      <div class="kpis" style="margin-bottom:24px">
+        <div class="kpi"><div class="v">${fmt(toks.length)}</div><div class="l">Tokens</div></div>
+        <div class="kpi"><div class="v">${fmt(toks.reduce((a, t) => a + t.mints, 0))}</div><div class="l">Mints</div></div>
+        <div class="kpi"><div class="v">${fmt(toks.reduce((a, t) => a + t.holders, 0))}</div><div class="l">Holder balances</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto"><table class="tok-table"><thead><tr><th>Token</th><th>Minted</th><th class="num">Supply</th><th class="num hide-sm">Mint limit</th><th class="num">Holders</th><th class="num hide-sm">Mints</th><th class="num hide-sm">Deployed</th></tr></thead><tbody>
+      ${toks.sort((a, b) => b.holders - a.holders || b.mints - a.mints).map((t) => `<tr class="row" data-href="/token/${esc(t.tick)}">
+        <td><a class="tick-badge" href="/token/${esc(t.tick)}" data-link><span class="ava">${esc(t.display.slice(0, 3))}</span>${esc(t.display)}</a></td>
+        <td><div class="progress"><i style="width:${Math.min(100, t.progress * 100).toFixed(2)}%"></i></div><small class="muted">${(t.progress * 100).toFixed(2)}%</small></td>
+        <td class="num">${fmt(t.max)}</td><td class="num hide-sm">${fmt(t.limit)}</td><td class="num">${fmt(t.holders)}</td><td class="num hide-sm">${fmt(t.mints)}</td>
+        <td class="num hide-sm"><a href="/block/${t.deploy_height}" data-link>${fmt(t.deploy_height)}</a></td></tr>`).join("") || `<tr><td colspan="7"><div class="empty">No tokens yet.</div></td></tr>`}
+      </tbody></table></div></div>`;
+    $$("tr.row", view).forEach((tr) => tr.addEventListener("click", (e) => !e.target.closest("a") && go(tr.dataset.href)));
+  });
+
+  const eventRow = (e) => {
+    const label = { deploy: "Deploy", mint: "Mint", "inscribe-transfer": "Inscribe transfer", transfer: "Transfer", burn: "Burn", return: "Returned" }[e.kind] || e.kind;
+    const cls = { deploy: "gold", mint: "", transfer: "purple", "inscribe-transfer": "purple", burn: "red", return: "green" }[e.kind] || "";
+    const who = e.kind === "transfer" ? `${short(e.from, 8, 6)} → ${short(e.to, 8, 6)}` : short(e.to || e.from, 10, 8);
+    return `<div class="event"><span><span class="badge ${cls}">${esc(label)}</span></span>
+      <span><a href="/token/${esc(e.tick)}" data-link><b>${esc(e.tick)}</b></a> · <a class="who" href="/inscription/${esc(e.inscription)}" data-link>${esc(who)}</a></span>
+      <span class="muted"><a href="/block/${e.height}" data-link>block ${fmt(e.height)}</a></span></div>`;
+  };
+
+  route(/^\/token\/([^/]+)$/, async (m, params) => {
+    const tick = m[1].toLowerCase();
+    const t = await ord(`/brc20/ticker/${encodeURIComponent(tick)}`, { ttl: 30000 });
+    setTitle(`${t.display} token`);
+    track("token", t.tick);
+    const tab = params.get("tab") || "holders";
+    const pct = (t.progress * 100).toFixed(2);
+    const mintJson = JSON.stringify({ p: "brc-20", op: "mint", tick: t.display, amt: t.limit });
+    view.innerHTML = `<div class="wrap">
+      <div class="page-head">
+        <div class="crumbs"><a href="/tokens" data-link>BRC-20 tokens</a> / ${esc(t.display)}</div>
+        <div class="detail-title"><span class="tick-badge"><span class="ava" style="width:52px;height:52px;font-size:16px;border-radius:14px">${esc(t.display.slice(0, 3))}</span></span><h1>${esc(t.display)}</h1><span class="badge">BRC-20</span>${t.progress >= 1 ? `<span class="badge green">Fully minted</span>` : `<span class="badge red">Minting</span>`}</div>
+        <p>Deployed at block <a href="/block/${t.deploy_height}" data-link>${fmt(t.deploy_height)}</a> on ${date(t.deploy_timestamp)} by <a class="mono" href="/address/${esc(t.deployer)}" data-link>${short(t.deployer, 10, 8)}</a>.</p>
+      </div>
+      <div class="panel" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px"><b>${fmt(t.minted)} of ${fmt(t.max)} minted</b><b>${pct}%</b></div><div class="progress progress-lg"><i style="width:${Math.min(100, pct)}%"></i></div></div>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${fmt(t.max)}</div><div class="l">Max supply</div></div>
+        <div class="kpi"><div class="v">${fmt(t.limit)}</div><div class="l">Limit per mint</div></div>
+        <div class="kpi"><div class="v">${fmt(t.holders)}</div><div class="l">Holders</div></div>
+        <div class="kpi"><div class="v">${fmt(t.mints)}</div><div class="l">Mints</div></div>
+        <div class="kpi"><div class="v">${t.decimals}</div><div class="l">Decimals</div></div>
+        <div class="kpi"><div class="v">${fmt(t.burned)}</div><div class="l">Burned</div></div>
+      </div>
+      <div class="tabs" role="tablist">${[["holders", "Holders"], ["activity", "Activity"], ["inscriptions", "Inscriptions"], ["mint", "How to mint"]].map(([k, l]) => `<button class="tab${k === tab ? " on" : ""}" data-tab="${k}" role="tab">${l}</button>`).join("")}</div>
+      <div id="tabbody">${spinner()}</div></div>`;
+    async function show(k) {
+      $$(".tab", view).forEach((b) => b.classList.toggle("on", b.dataset.tab === k));
+      history.replaceState({}, "", `/token/${t.tick}${k === "holders" ? "" : "?tab=" + k}`);
+      const body = $("#tabbody");
+      body.innerHTML = spinner();
+      if (k === "holders") {
+        const hs = await ord(`/brc20/ticker/${encodeURIComponent(t.tick)}/holders`, { ttl: 30000 });
+        const max = Number(t.minted) || 1;
+        body.innerHTML = `<div class="card" style="overflow-x:auto"><table class="tok-table"><thead><tr><th>#</th><th>Address</th><th class="num">Balance</th><th class="num hide-sm">Transferable</th><th class="num">Share</th></tr></thead><tbody>
+          ${hs.slice(0, 500).map((h, i) => `<tr><td class="dim">${i + 1}</td><td><a class="addr" href="/address/${esc(h.owner)}" data-link>${esc(short(h.owner, 14, 10))}</a></td><td class="num">${fmt(h.total)}</td><td class="num hide-sm">${fmt(h.transferable)}</td><td class="num">${((Number(h.total) / max) * 100).toFixed(2)}%</td></tr>`).join("") || `<tr><td colspan="5"><div class="empty">No holders.</div></td></tr>`}
+          </tbody></table></div>${hs.length > 500 ? `<p class="muted">Showing the top 500 of ${fmt(hs.length)} holders.</p>` : ""}`;
+      } else if (k === "activity") {
+        const ev = await ord(`/brc20/events?tick=${encodeURIComponent(t.tick)}&limit=200`, { ttl: 20000 });
+        body.innerHTML = `<div class="panel"><div class="event-list">${ev.map(eventRow).join("") || `<div class="empty">No activity yet.</div>`}</div></div>`;
+      } else if (k === "inscriptions") {
+        const list = await api(`/api/inscriptions?tick=${encodeURIComponent(t.tick)}&size=96`);
+        body.innerHTML = `<p class="count">${fmt(list.total)} inscriptions mention ${esc(t.display)} (deploys, mints and transfers, valid or not).</p><div class="ins-grid" data-quick id="tok-grid">${list.items.map((i) => insCard(i)).join("")}</div>`;
+        $("#tok-grid")._items = list.items;
+      } else {
+        body.innerHTML = `<div class="grid-2"><div class="panel prose" style="max-width:none">
+          <h3 style="margin-top:0">Mint ${esc(t.display)}</h3>
+          ${t.progress >= 1 ? `<p><b>${esc(t.display)} is fully minted.</b> New mints are no longer valid. You can still receive it from holders.</p>` : `<p>A mint is a text inscription with this exact content. Inscribe it to a BSTY taproot address you control; the tokens go to whoever receives the inscription.</p>`}
+          <pre><code>${esc(mintJson)}</code></pre>
+          <p><button class="btn btn-sm" data-copy='${esc(mintJson)}'>Copy mint text</button></p>
+          <ul><li>Each mint may be up to <b>${fmt(t.limit)}</b> ${esc(t.display)}.</li><li>Use content type <code>text/plain;charset=utf-8</code>.</li><li>Mints after the supply runs out are invalid; the last one is cut to what's left.</li></ul>
+        </div><div class="panel prose" style="max-width:none"><h3 style="margin-top:0">Transfer ${esc(t.display)}</h3>
+          <p>Transfers take two steps. First inscribe a transfer to your own address. That locks the amount. Then send that inscription to the recipient. The amount moves on its first send only.</p>
+          <pre><code>${esc(JSON.stringify({ p: "brc-20", op: "transfer", tick: t.display, amt: "1000" }))}</code></pre>
+          <p>Inscribing straight from this site is coming. Until then, use any tool that can inscribe on BSTY. <a href="/learn/bsty-brc-20" data-link>Full BSTY BRC-20 rules →</a></p></div></div>`;
+      }
+      hydrate(body);
+    }
+    $(".tabs", view).addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tab]");
+      if (b) show(b.dataset.tab);
+    });
+    await show(tab);
+  });
+
+  // ------------------------------------------------------------------ pages: runes
+  route(/^\/runes?$|^\/rune\/[^/]+$/, async () => {
+    setTitle("BSTY Runes");
+    track("runes");
+    const [stats, runes] = await Promise.all([api("/api/stats", { fresh: true }), ord("/runes").catch(() => ({ entries: [] }))]);
+    const ra = stats.runes_activation;
+    const active = ra.blocks_left === 0;
+    const unlock = [];
+    for (let len = 13, h = ra.height; len >= 1; len--, h += 20000) unlock.push([len, h]);
+    view.innerHTML = `<div class="rune-hero"><div class="wrap"><div class="page-head" style="padding-bottom:40px">
+      <span class="badge purple">${active ? "Active" : "Coming soon"}</span>
+      <h1 style="margin-top:12px">BSTY Runes</h1>
+      <p>Runes are fungible tokens that live in regular transaction outputs instead of inscriptions. They're lighter on the chain and simpler to send. On BSTY, the protocol switches on at block <b>${fmt(ra.height)}</b>.</p>
+      ${active ? "" : `<div class="countdown" id="cd" style="margin-top:26px"><div><b id="cd-d">–</b><span>Days</span></div><div><b id="cd-h">–</b><span>Hours</span></div><div><b id="cd-m">–</b><span>Minutes</span></div><div><b>${fmt(ra.blocks_left)}</b><span>Blocks</span></div></div>
+      <p class="dim" style="margin-top:12px;font-size:13px">Estimated from the recent average of ${Math.round(stats.block_seconds / 60 * 10) / 10} minutes per block. The real time depends on miners.</p>`}
+    </div></div></div>
+    <div class="wrap">
+      <section class="section"><div class="section-head"><div><h2>Runes on BSTY</h2><p>${active ? `${fmt(stats.runes)} runes etched so far.` : "The list fills up once runes are etched."}</p></div></div>
+      ${runes.entries?.length ? `<div class="card"><table class="tok-table"><thead><tr><th>Rune</th><th class="num">Etched at</th></tr></thead><tbody>${runes.entries.map(([id, r]) => `<tr><td><b>${esc(r.spaced_rune || r.rune || id)}</b> ${esc(r.symbol || "")}</td><td class="num">${esc(id)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty card"><b>No runes yet</b>${active ? "Be the first to etch one." : `Runes can be etched from block ${fmt(ra.height)}.`}</div>`}
+      </section>
+      <section class="section grid-2">
+        <div class="panel prose" style="max-width:none"><h3 style="margin-top:0">How Runes work</h3>
+          <ul><li><b>Etching</b> creates a rune with a name, divisibility, symbol, optional premine and open-mint terms.</li><li><b>Minting</b> claims units under those terms, in ordinary BSTY transactions.</li><li><b>Edicts</b> move rune balances between outputs. A malformed runestone burns the runes it touches (a "cenotaph").</li><li>Rune data rides in an <code>OP_RETURN</code> output tagged <code>OP_13</code>, so there's no inscription to manage.</li></ul>
+          <p><a href="/learn/runes" data-link>Read the full protocol guide →</a></p></div>
+        <div class="panel"><h3 style="margin-top:0">Name unlock schedule</h3><p class="muted">Shorter names unlock over time, so early etchers can't grab every short name at once.</p>
+          <div style="max-height:320px;overflow:auto"><table class="tok-table"><thead><tr><th>Name length</th><th class="num">From block</th></tr></thead><tbody>${unlock.map(([l, h]) => `<tr><td>${l}${l === 13 ? "+" : ""} letters</td><td class="num">${fmt(h)}</td></tr>`).join("")}</tbody></table></div></div>
+      </section></div>`;
+    if (!active && ra.eta) {
+      const upd = () => {
+        const s = Math.max(0, ra.eta - Date.now() / 1000);
+        $("#cd-d").textContent = Math.floor(s / 86400);
+        $("#cd-h").textContent = Math.floor((s % 86400) / 3600);
+        $("#cd-m").textContent = Math.floor((s % 3600) / 60);
+      };
+      upd();
+      const t = setInterval(upd, 30000);
+      onLeave(() => clearInterval(t));
+    }
+  });
+
+  // ------------------------------------------------------------------ pages: address
+  route(/^\/address\/([^/]+)$/, async (m) => {
+    const addr = m[1];
+    setTitle(`Address ${short(addr)}`);
+    track("address");
+    const [a, bals] = await Promise.all([ord(`/address/${encodeURIComponent(addr)}`), ord(`/brc20/address/${encodeURIComponent(addr)}`).catch(() => [])]);
+    const ids = a.inscriptions || [];
+    const list = ids.length ? await api(`/api/inscriptions?ids=${ids.slice(0, 200).join(",")}&size=100`) : { items: [], total: 0 };
+    view.innerHTML = `<div class="wrap"><div class="page-head"><div class="crumbs">Address</div><h1 class="addr" style="font-size:24px">${esc(addr)} ${copyBtn(addr)}</h1></div>
+      <div class="kpis"><div class="kpi"><div class="v">${bsty(a.sat_balance)}</div><div class="l">Balance</div></div><div class="kpi"><div class="v">${fmt(ids.length)}</div><div class="l">Inscriptions</div></div><div class="kpi"><div class="v">${fmt(bals.length)}</div><div class="l">BRC-20 tokens</div></div><div class="kpi"><div class="v">${fmt((a.runes_balances || []).length)}</div><div class="l">Runes</div></div><div class="kpi"><div class="v">${fmt((a.outputs || []).length)}</div><div class="l">Unspent outputs</div></div></div>
+      ${bals.length ? `<section class="section"><h2 style="font-size:20px">BRC-20 balances</h2><div class="card"><table class="tok-table"><thead><tr><th>Token</th><th class="num">Available</th><th class="num">Transferable</th><th class="num">Total</th></tr></thead><tbody>${bals.map((b) => `<tr><td><a class="tick-badge" href="/token/${esc(b.tick)}" data-link><span class="ava">${esc(b.tick.slice(0, 3))}</span>${esc(b.tick)}</a></td><td class="num">${fmt(b.available)}</td><td class="num">${fmt(b.transferable)}</td><td class="num"><b>${fmt(b.total)}</b></td></tr>`).join("")}</tbody></table></div></section>` : ""}
+      <section class="section"><h2 style="font-size:20px">Inscriptions</h2>${list.items.length ? `<div class="ins-grid" data-quick id="addr-grid">${list.items.map((i) => insCard(i)).join("")}</div>` : `<div class="empty card">This address holds no inscriptions.</div>`}</section></div>`;
+    if ($("#addr-grid")) $("#addr-grid")._items = list.items;
+  });
+
+  // ------------------------------------------------------------------ pages: blocks
+  route(/^\/blocks$/, async (_, params) => {
+    setTitle("Blocks");
+    track("blocks");
+    const data = await api(`/api/blocks?size=25${params.get("before") ? "&before=" + params.get("before") : ""}`);
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Blocks</h1><p>The latest BSTY blocks and the inscriptions in them. For full transaction details, use <a href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener">XXplorer ↗</a>.</p></div>
+      <div class="card" style="overflow-x:auto"><table class="tok-table blocks-table"><thead><tr><th>Height</th><th>Time</th><th class="num">Transactions</th><th class="num">Inscriptions</th><th class="num hide-sm">Size</th><th class="num hide-sm">Reward</th></tr></thead><tbody>
+      ${data.blocks.map((b) => `<tr class="row" data-href="/block/${b.height}"><td><a href="/block/${b.height}" data-link><b>${fmt(b.height)}</b></a></td><td class="muted">${ago(b.timestamp)}</td><td class="num">${fmt(b.transactions)}</td><td class="num">${b.inscriptions ? `<span class="badge">${fmt(b.inscriptions)}</span>` : `<span class="dim">0</span>`}</td><td class="num hide-sm">${bytes(b.size)}</td><td class="num hide-sm">${bsty(b.subsidy)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="loadmore">${data.next != null ? `<a class="btn" href="/blocks?before=${data.next}" data-link>Older blocks →</a>` : ""}</div></div>`;
+    $$("tr.row", view).forEach((tr) => tr.addEventListener("click", (e) => !e.target.closest("a") && go(tr.dataset.href)));
+  });
+
+  route(/^\/block\/(\d+)$/, async (m) => {
+    const h = Number(m[1]);
+    setTitle(`Block ${fmt(h)}`);
+    track("block", String(h));
+    const [info, list] = await Promise.all([ord(`/r/blockinfo/${h}`, { ttl: 60000 }), api(`/api/inscriptions?height=${h}&size=100&sort=oldest`)]);
+    view.innerHTML = `<div class="wrap"><div class="page-head"><div class="crumbs"><a href="/blocks" data-link>Blocks</a> / ${fmt(h)}</div><h1>Block ${fmt(h)}</h1><p>Mined ${date(info.timestamp)}${Date.now() / 1000 - info.timestamp < 2592000 ? ` (${ago(info.timestamp)})` : ""}</p></div>
+      <div class="pager">${h > 0 ? `<a class="btn" href="/block/${h - 1}" data-link>← ${fmt(h - 1)}</a>` : ""}${info.next_block ? `<a class="btn" href="/block/${h + 1}" data-link>${fmt(h + 1)} →</a>` : ""}</div>
+      <div class="kpis"><div class="kpi"><div class="v">${fmt(info.transaction_count)}</div><div class="l">Transactions</div></div><div class="kpi"><div class="v">${fmt(list.total)}</div><div class="l">Inscriptions</div></div><div class="kpi"><div class="v">${bytes(info.total_size)}</div><div class="l">Size</div></div><div class="kpi"><div class="v">${bsty(info.subsidy)}</div><div class="l">Block reward</div></div><div class="kpi"><div class="v">${fmt(info.total_fee)}</div><div class="l">Fees (sats)</div></div><div class="kpi"><div class="v">${fmt(info.confirmations)}</div><div class="l">Confirmations</div></div></div>
+      <div class="panel" style="margin-top:18px;padding:6px 20px"><dl class="facts"><dt>Hash</dt><dd class="mono">${esc(info.hash)} ${copyBtn(info.hash)}</dd><dt>Previous</dt><dd class="mono">${esc(info.previous_block || "–")}</dd><dt>Merkle root</dt><dd class="mono">${esc(info.merkle_root)}</dd><dt>Difficulty</dt><dd>${info.difficulty?.toLocaleString("en-US", { maximumFractionDigits: 6 })}</dd></dl></div>
+      <section class="section"><h2 style="font-size:20px">Inscriptions in this block</h2>${list.items.length ? `<div class="ins-grid" data-quick id="blk-grid">${list.items.map((i) => insCard(i)).join("")}</div>` : `<div class="empty card">No inscriptions in this block.</div>`}</section></div>`;
+    if ($("#blk-grid")) $("#blk-grid")._items = list.items;
+  });
+
+  // ------------------------------------------------------------------ pages: search
+  route(/^\/search$/, async (_, params) => {
+    const q = params.get("q") || "";
+    setTitle(q ? `Search: ${q}` : "Search");
+    track("search");
+    const [results, textHits] = await Promise.all([resolveSearch(q), q.length >= 2 ? api(`/api/inscriptions?q=${encodeURIComponent(q)}&size=24`).catch(() => ({ items: [], total: 0 })) : { items: [], total: 0 }]);
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Search</h1>
+      <form class="hero-search" id="search-form" style="margin-top:14px"><input name="q" type="search" value="${esc(q)}" placeholder="Inscription number, ID, address, ticker, block or keyword" autofocus><button class="btn btn-brand">Search</button></form></div>
+      ${q ? `${results.length ? `<div class="panel" style="padding:6px 20px">${results.map((r) => `<a class="list-row" href="${esc(r.href)}" data-link style="color:inherit"><span>${esc(r.label)}</span><span class="badge">${esc(r.kind)}</span></a>`).join("")}</div>` : ""}
+      <section class="section"><h2 style="font-size:20px">Inscriptions containing “${esc(q)}”</h2><p class="count">${fmt(textHits.total)} found</p>${textHits.items.length ? `<div class="ins-grid" data-quick id="sr-grid">${textHits.items.map((i) => insCard(i)).join("")}</div>` : `<div class="empty card">No inscription text matches.</div>`}</section>` : `<p class="muted">Try an inscription number like <a href="/search?q=1" data-link>1</a>, a ticker like <a href="/search?q=bst" data-link>bst</a>, or a word like <a href="/search?q=globalboost" data-link>globalboost</a>.</p>`}</div>`;
+    if ($("#sr-grid")) $("#sr-grid")._items = textHits.items;
+    $("#search-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      beacon({ e: "search", v: e.target.q.value });
+      go(`/search?q=${encodeURIComponent(e.target.q.value.trim())}`);
+    });
+  });
+
+  // ------------------------------------------------------------------ pages: knowledge base
+  route(/^\/learn$/, async (_, params) => {
+    setTitle("Knowledge base");
+    track("learn");
+    const list = await api("/api/kb", { ttl: 60000 });
+    const q = params.get("q") || "";
+    const cats = {};
+    list.forEach((a) => (cats[a.category] = cats[a.category] || []).push(a));
+    const order = ["Start here", "BSTY", "Tokens", "Runes", "Inscriptions", "Ordinal theory", "Guides", "Developers", "Reference"];
+    const names = Object.keys(cats).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Knowledge base</h1><p>${fmt(list.length)} articles on ordinals, inscriptions, BRC-20, Runes and BSTY. Some are adapted from the open ord handbook, and the rest are written for BSTY.</p>
+      <form class="hero-search" id="kb-form" style="margin-top:18px"><input name="q" type="search" value="${esc(q)}" placeholder="Search the knowledge base"><button class="btn btn-brand">Search</button></form></div>
+      <div id="kb-results"></div>
+      <div class="kb-cats">${names.map((c) => `<div class="panel kb-cat"><h3>${esc(c)}</h3><p class="muted" style="margin:0 0 8px;font-size:13.5px">${cats[c].length} articles</p>${cats[c].map((a) => `<a class="art" href="/learn/${a.slug}" data-link>${esc(a.title)}<small>${esc(a.summary)}</small></a>`).join("")}</div>`).join("")}</div></div>`;
+    async function search(q) {
+      if (!q) return ($("#kb-results").innerHTML = "");
+      beacon({ e: "search", v: `kb:${q}` });
+      const r = await api(`/api/kb/search?q=${encodeURIComponent(q)}`);
+      $("#kb-results").innerHTML = `<div class="panel" style="margin-bottom:24px"><h3 style="margin:0 0 6px">${fmt(r.length)} results for “${esc(q)}”</h3>${r.map((a) => `<a class="list-row" href="/learn/${a.slug}" data-link style="color:inherit;display:block"><b>${esc(a.title)}</b> <span class="badge">${esc(a.category)}</span><br><small class="muted">…${esc(a.excerpt)}…</small></a>`).join("") || `<p class="muted">Nothing found.</p>`}</div>`;
+    }
+    $("#kb-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = e.target.q.value.trim();
+      history.replaceState({}, "", v ? `/learn?q=${encodeURIComponent(v)}` : "/learn");
+      search(v);
+    });
+    if (q) search(q);
+  });
+
+  route(/^\/learn\/([a-z0-9-]+)$/, async (m) => {
+    const [a, list] = await Promise.all([api(`/api/kb/${m[1]}`, { ttl: 60000 }), api("/api/kb", { ttl: 60000 })]);
+    setTitle(a.title);
+    track("learn", a.slug);
+    const cats = {};
+    list.forEach((x) => (cats[x.category] = cats[x.category] || []).push(x));
+    view.innerHTML = `<div class="wrap"><div class="kb-layout">
+      <nav class="kb-side" aria-label="Knowledge base"><a href="/learn" data-link style="font-weight:600;color:var(--text)">← All articles</a>${Object.entries(cats).map(([c, arts]) => `<h5>${esc(c)}</h5>${arts.map((x) => `<a href="/learn/${x.slug}" data-link class="${x.slug === a.slug ? "on" : ""}">${esc(x.title)}</a>`).join("")}`).join("")}</nav>
+      <article class="prose"><div class="crumbs"><a href="/learn" data-link>Knowledge base</a> / ${esc(a.category)}</div>${/^<h1/.test(a.html) ? "" : `<h1>${esc(a.title)}</h1>`}${a.html}
+        <p class="dim" style="font-size:13px;margin-top:40px">Last updated ${ago(a.updated)}.</p>
+        <div class="kb-nav">${a.prev ? `<a href="/learn/${a.prev.slug}" data-link><small>Previous</small>${esc(a.prev.title)}</a>` : "<span></span>"}${a.next ? `<a class="next" href="/learn/${a.next.slug}" data-link><small>Next</small>${esc(a.next.title)}</a>` : "<span></span>"}</div>
+      </article>
+      <aside class="kb-toc">${a.toc.length ? `<h5>On this page</h5>${a.toc.map((t) => `<a class="l${t.level}" href="#${t.id}">${esc(t.text)}</a>`).join("")}` : ""}</aside>
+    </div></div>`;
+    // Handbook links between articles: map "foo.md" style links to /learn/foo.
+    $$(".prose a[href]", view).forEach((link) => {
+      const href = link.getAttribute("href");
+      const mm = href.match(/^(?:\.\.?\/)?(?:[a-z-]+\/)*([a-z0-9-]+)\.md(#.*)?$/);
+      if (mm) {
+        link.setAttribute("href", `/learn/${mm[1]}${mm[2] || ""}`);
+        link.dataset.link = "";
+      }
+    });
+  });
+
+  // ------------------------------------------------------------------ pages: developers + about
+  route(/^\/developers$/, async () => {
+    setTitle("API");
+    track("developers");
+    const o = location.origin;
+    const ep = (path, desc, example) => `<div class="endpoint"><header><span class="get">GET</span><code>${esc(path)}</code></header><div class="body">${desc}${example ? `<pre class="json"><code>curl ${esc(o + example)}</code></pre>` : ""}</div></div>`;
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Developer API</h1><p>Everything on this site comes from open JSON endpoints. Use them in your apps, bots and wallets. No key needed; please cache responses and keep request rates reasonable.</p></div>
+      <div class="split"><div>
+      <h2 style="font-size:20px">Site API</h2>
+      ${ep("/api/stats", "Chain height, inscription and token counts, inscriptions by type, Runes activation countdown.", "/api/stats")}
+      ${ep("/api/inscriptions?kind=&sort=&q=&tick=&height=&page=&size=", "Filter and page through every inscription. <code>kind</code>: image, text, brc20, html, svg, video, audio, pdf, other or visual. <code>sort</code>: newest, oldest, largest, smallest.", "/api/inscriptions?kind=image&size=5")}
+      ${ep("/api/inscription?id=", "One inscription by ID or number, with view count.", "/api/inscription?id=1")}
+      ${ep("/api/showcase", "The homepage showcase (featured and most viewed) and the inscription of the day.", "/api/showcase")}
+      ${ep("/api/popular?days=7", "Most viewed inscriptions over a period.", "")}
+      ${ep("/api/blocks?before=&size=", "Recent blocks with transaction and inscription counts.", "/api/blocks?size=3")}
+      ${ep("/api/kb, /api/kb/{slug}, /api/kb/search?q=", "Knowledge base articles as JSON, with rendered HTML.", "/api/kb")}
+      ${ep("/feed.json", "JSON Feed of the latest 50 inscriptions, for feed readers and bots.", "/feed.json")}
+      <h2 style="font-size:20px;margin-top:30px">Indexer API (BSTY BRC-20 and ord)</h2>
+      <p class="muted">Indexer endpoints are proxied under <code>/api/ord</code>. On your own indexer, call them directly with <code>Accept: application/json</code>.</p>
+      ${ep("/api/ord/brc20/tickers", "Every BRC-20 token with supply, minted amount, mints and holders.", "/api/ord/brc20/tickers")}
+      ${ep("/api/ord/brc20/ticker/{tick}/holders", "Holders of a token and their balances, largest first.", "/api/ord/brc20/ticker/bst/holders")}
+      ${ep("/api/ord/brc20/address/{address}", "BRC-20 balances of an address.", "")}
+      ${ep("/api/ord/brc20/events?tick=&height=&limit=", "Deploys, mints and transfers, newest first.", "/api/ord/brc20/events?limit=3")}
+      ${ep("/api/ord/inscription/{id or number}", "Full inscription details: owner, location, fee, parents, children.", "/api/ord/inscription/1")}
+      ${ep("/api/ord/address/{address}", "Outputs, inscriptions, balance and rune balances of an address.", "")}
+      ${ep("/content/{id}", "Raw inscription content, with its original content type.", "")}
+      ${ep("/r/…", "ord's recursive endpoints, for inscriptions that load other inscriptions: <code>/r/blockheight</code>, <code>/r/blockinfo/{height}</code>, <code>/r/children/{id}</code>, <code>/r/sat/{n}</code> and more.", "/r/blockheight")}
+      </div><div>
+        <div class="panel" style="position:sticky;top:84px"><h3 style="margin-top:0">Run your own</h3><p class="muted">The indexer and this site are open source. One command starts a BSTY node, the indexer and this website.</p>
+        <pre class="json"><code>git clone https://github.com/globaltoshi/BSTY-Ordinals
+cd BSTY-Ordinals
+cp .env.example .env
+docker compose up -d</code></pre>
+        <p style="margin-top:14px"><a class="btn btn-brand" href="https://github.com/globaltoshi/BSTY-Ordinals" target="_blank" rel="noopener">GitHub ↗</a> <a class="btn" href="/learn/run-your-own-indexer" data-link>Setup guide</a></p></div>
+      </div></div></div>`;
+  });
+
+  route(/^\/about$/, async () => {
+    setTitle("About");
+    track("about");
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>About BSTY Ordinals</h1><p>BSTY Ordinals is the home of inscriptions, BRC-20 tokens and Runes on GlobalBoost-Y. "BSTY Ordinals" and "BSTY Inscriptions" mean the same thing.</p></div>
+      <div class="grid-2"><div class="panel prose" style="max-width:none"><h3 style="margin-top:0">How it works</h3>
+      <p>A BSTY node feeds every block to <b>bsty-ord</b>, a fork of ord adapted to GlobalBoost-Y. ord is the open-source indexer behind Bitcoin Ordinals. bsty-ord reads every inscription, tracks BRC-20 balances under BSTY's rules and will index Runes from block 625,000. This site reads from the indexer and adds search, a showcase and the knowledge base.</p>
+      <p>Everything here can be checked on chain. Anyone can run the same indexer and get the same numbers. <a href="/learn/run-your-own-indexer" data-link>Run your own →</a></p></div>
+      <div class="panel prose" style="max-width:none" id="privacy"><h3 style="margin-top:0">Privacy</h3>
+      <p>We count visits to see which pages and inscriptions people find useful. We don't use cookies for this, don't store IP addresses and don't track you across sites. Each visit is counted with a code that changes every day and can't be traced back to you. We keep the pages you view, the site you came from, your browser type and your country if our host provides it. Visit data is kept for at most ${fmt(400)} days.</p>
+      <h3>Moderation</h3><p>Inscriptions are permanent and public, and this site can't remove anything from the chain. Its moderators can hide an inscription from this site, for example if it's illegal or abusive. Hidden inscriptions still exist on chain.</p></div></div></div>`;
+  });
+
+  // ------------------------------------------------------------------ boot
+  async function boot() {
+    try {
+      SITE = await api("/api/site", { fresh: true });
+      if (SITE.banner) {
+        const b = $("#banner");
+        b.className = SITE.banner_level === "warning" ? "warn" : SITE.banner_level === "alert" ? "alert" : "";
+        b.innerHTML = SITE.banner_link ? `<a href="${esc(SITE.banner_link)}">${esc(SITE.banner)}</a>` : esc(SITE.banner);
+        b.hidden = false;
+      }
+    } catch (_) {}
+    render();
+    try {
+      STATS = await api("/api/stats");
+      $("#footer-height").textContent = `BSTY block ${fmt(STATS.height)}`;
+    } catch (_) {}
+  }
+  boot();
+})();

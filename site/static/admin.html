@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#050a14">
+<title>Admin · BSTY Ordinals</title>
+<link rel="icon" type="image/svg+xml" href="/assets/img/globalboost-g.svg">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body class="admin">
+<div id="login" class="login" hidden>
+  <form class="login-card" id="login-form">
+    <img src="/assets/img/globalboost-g.svg" alt="" width="54" height="54">
+    <h1>BSTY Ordinals admin</h1>
+    <p class="muted" id="login-note">Sign in to see visitor analytics and manage the site.</p>
+    <input class="input" type="password" name="password" placeholder="Admin password" autocomplete="current-password" required autofocus>
+    <button class="btn btn-brand" type="submit">Sign in</button>
+    <p class="err" id="login-err" role="alert"></p>
+    <a href="/" class="dim">← Back to the site</a>
+  </form>
+</div>
+<div id="app" class="admin-shell" hidden>
+  <aside class="admin-side">
+    <a href="/" class="brand"><img src="/assets/img/globalboost-g.svg" alt="" width="30" height="30"><span class="brand-text"><b>BSTY</b> Admin</span></a>
+    <nav id="admin-nav">
+      <h6>Insights</h6>
+      <a href="#dashboard" data-page="dashboard"><i>▤</i>Dashboard</a>
+      <a href="#live" data-page="live"><i>●</i>Live visitors</a>
+      <a href="#content" data-page="content"><i>◈</i>Popular content</a>
+      <h6>Manage</h6>
+      <a href="#showcase" data-page="showcase"><i>★</i>Showcase</a>
+      <a href="#moderation" data-page="moderation"><i>⊘</i>Moderation</a>
+      <a href="#kb" data-page="kb"><i>✎</i>Knowledge base</a>
+      <a href="#settings" data-page="settings"><i>⚙</i>Site settings</a>
+      <a href="#system" data-page="system"><i>▣</i>System</a>
+      <h6>Ecosystem</h6>
+      <a href="/" target="_blank" rel="noopener"><i>↗</i>View site</a>
+      <a href="https://globalboo.st/" target="_blank" rel="noopener"><i>G</i>globalboo.st</a>
+      <a href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener"><i>⌕</i>XXplorer</a>
+      <a href="https://github.com/globaltoshi/BSTY-Ordinals" target="_blank" rel="noopener"><i>⌥</i>GitHub</a>
+    </nav>
+    <button class="btn btn-sm btn-ghost" id="logout">Sign out</button>
+  </aside>
+  <main class="admin-main" id="admin-view"></main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/assets/admin.js" defer></script>
+</body>
+</html>

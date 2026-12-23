@@ -12,3 +12,6 @@
 /target
 /test-times.txt
 /tmp
+
+site/data/
+__pycache__/

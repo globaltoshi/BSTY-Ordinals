@@ -1,6 +1,16 @@
 # BSTY Ordinals
 
-BSTY Ordinals is the indexer, explorer and API for inscriptions, BRC-20 tokens and Runes on GlobalBoost-Y (BSTY). "BSTY Ordinals" and "BSTY Inscriptions" mean the same thing.
+BSTY Ordinals is the indexer, website and API for inscriptions, BRC-20 tokens and Runes on GlobalBoost-Y (BSTY). "BSTY Ordinals" and "BSTY Inscriptions" mean the same thing.
+
+It has two parts:
+
+- **bsty-ord**, the indexer. It reads every block from a GlobalBoost-Y node and keeps track of inscriptions, BRC-20 balances and runes.
+- **The website** in [`site/`](site). It has:
+  - a showcase of the most popular inscriptions
+  - a gallery with filters, plus search
+  - token and rune pages
+  - a knowledge base
+  - an admin area with visitor analytics, moderation and editing
 
 It's a fork of [ord](https://github.com/ordinals/ord) 0.29.2, the indexer that Bitcoin's Ordinals ecosystem runs on. It's adapted to BSTY's chain:
 
@@ -32,18 +42,23 @@ You need Docker with the compose plugin, about 15 GB of disk and 4 GB of RAM. Th
 git clone https://github.com/globaltoshi/BSTY-Ordinals
 cd BSTY-Ordinals
 cp .env.example .env
-nano .env                 # set RPC_PASSWORD to a long random string
+nano .env                 # set RPC_PASSWORD and ADMIN_PASSWORD
 docker compose up -d
 docker compose logs -f    # watch progress
 ```
 
-When the logs show the server listening, open http://localhost:8080.
+When the logs show the servers listening, open:
+
+- http://localhost for the website
+- http://localhost/admin for the admin area, signing in with `ADMIN_PASSWORD`
+- http://localhost:8080 for the indexer's own explorer and API
 
 On first start, three things happen in order:
 
 1. The node downloads the verified blockchain snapshot (about 1.1 GB) from GlobalBoost Wallet's releases.
 2. The node syncs the blocks mined since the snapshot.
 3. The indexer works through the chain.
+4. The website builds its catalog of inscriptions, which takes a few minutes.
 
 Later restarts take seconds.
 
@@ -56,6 +71,60 @@ docker compose up -d indexer
 ```
 
 Before you do, point `ORD_BITCOIN_RPC_URL` in `docker-compose.yml` at your node. Your node needs `txindex=1`.
+
+## The website
+
+The website is one Python program, [`site/server.py`](site/server.py). It uses only the standard library, so there's nothing to install.
+
+```sh
+cd site
+ORD_URL=http://127.0.0.1:8080 ADMIN_PASSWORD=choose-one python3 server.py   # listens on :8000
+```
+
+| Setting | What it does |
+| --- | --- |
+| `ORD_URL` | Address of the bsty-ord server to read from |
+| `ADMIN_PASSWORD` | Password for `/admin`. The admin area is off when this is empty. |
+| `SITE_URL` | Public address, used in share cards and the sitemap |
+| `TRUST_PROXY=1` | Read visitor addresses and country from your reverse proxy or Cloudflare |
+| `DATA_DIR` | Where the site keeps `site.db`: analytics, settings and edits |
+
+**Public site:**
+- a home page showcase of the most popular inscriptions (most viewed, plus pins from the admin), and an inscription of the day
+- an inscription gallery with type filters, text search and quick view
+- inscription, address and block pages
+- BRC-20 token pages with mint progress, holders, activity and a mint helper
+- a Runes countdown
+- a live feed
+- search across inscriptions, tokens, addresses, blocks and articles
+- developer API docs
+- a JSON feed and sitemap
+- share cards for X and other sites
+- menus that link the whole globalboo.st ecosystem
+
+**Knowledge base:** 32 articles. Twenty are chapters of the ord handbook (public domain, CC0) adapted to BSTY. Twelve are written for BSTY:
+
+- history
+- BRC-20 rules
+- Runes
+- keeping inscriptions safe
+- running the indexer
+- the API
+- glossary
+- FAQ
+
+They live as Markdown in [`site/kb`](site/kb) and can be edited from the admin area.
+
+**Admin (`/admin`):**
+- visitor analytics: live visitors, traffic chart, top pages and inscriptions, referrers, countries, devices, browsers, busiest hours, searches, and CSV export
+- showcase pins
+- moderation: hide inscriptions from the site
+- an announcement banner
+- homepage text
+- a knowledge-base editor with live preview
+- system health
+
+The analytics use no cookies and store no IP addresses. Each visitor is counted with a code that changes daily and can't be traced back to them.
 
 ## Run it without Docker
 
@@ -104,6 +173,16 @@ These BRC-20 endpoints always return JSON:
 Amounts come in two forms. The plain fields are decimal strings such as `"20000"`. The `*_units` fields are integers in the token's smallest unit.
 
 ## Tests and verification
+
+`python3 -m unittest discover -s site/tests` tests the website against a stand-in indexer. It covers:
+
+- the catalog
+- filters and search
+- analytics
+- admin login and the security checks on admin changes
+- moderation
+- the knowledge base
+- safe Markdown
 
 `cargo test -p ordinals bsty`, `cargo test --lib brc20` and `cargo test --lib bsty_` cover:
 
