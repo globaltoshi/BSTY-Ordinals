@@ -34,6 +34,26 @@ It also adds a BRC-20 indexer that matches the tokens already minted on BSTY. It
 
 Full protocol details are in [docs/BSTY.md](docs/BSTY.md).
 
+## One-command install on Ubuntu
+
+On an Ubuntu 22.04 or 24.04 server with 4 GB of RAM and 25 GB free, point a domain at the server, then run:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/globaltoshi/BSTY-Ordinals/main/scripts/install-ubuntu.sh
+sudo bash install-ubuntu.sh ordinals.example.com
+```
+
+It does all of this:
+
+- opens the firewall
+- installs Docker
+- downloads and checks the latest release, into `/opt/bsty-ordinals`
+- creates strong random passwords
+- starts the node, indexer and website
+- sets up HTTPS with Caddy
+
+Leave out the domain to serve plain HTTP on port 80. To update later, run it again; your settings are kept. The admin password is saved in `/root/bsty-ordinals-admin.txt`.
+
 ## Run it with Docker (recommended)
 
 You need Docker with the compose plugin, about 15 GB of disk and 4 GB of RAM. The bundle includes the GlobalBoost-Y node, so nothing else needs to be running.

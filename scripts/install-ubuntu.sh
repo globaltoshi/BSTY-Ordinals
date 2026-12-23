@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# BSTY Ordinals one-command installer for Ubuntu 22.04 / 24.04.
+#
+#   curl -fsSLO https://raw.githubusercontent.com/globaltoshi/BSTY-Ordinals/main/scripts/install-ubuntu.sh
+#   sudo bash install-ubuntu.sh ordinals.example.com      # with a domain (HTTPS via Caddy)
+#   sudo bash install-ubuntu.sh                           # without a domain (http://SERVER-IP)
+#
+# What it does: updates the system, opens the firewall (SSH, 80, 443, 8226), installs
+# Docker, downloads the latest BSTY Ordinals release to /opt/bsty-ordinals, creates
+# .env with strong random passwords, starts the node, indexer and website, and (with a
+# domain) sets up HTTPS with Caddy. Safe to run again: it keeps your existing .env.
+set -euo pipefail
+
+DOMAIN="${1:-}"
+REPO="globaltoshi/BSTY-Ordinals"
+DIR="/opt/bsty-ordinals"
+SECRETS="/root/bsty-ordinals-admin.txt"
+
+say() { printf '\n\033[1;31m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
+die() { printf '\n\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" -eq 0 ] || die "Run with sudo: sudo bash $0 ${DOMAIN}"
+. /etc/os-release
+[ "${ID:-}" = "ubuntu" ] || die "This installer is for Ubuntu (found ${PRETTY_NAME:-unknown})."
+if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+  die "\"$DOMAIN\" doesn't look like a domain name, e.g. ordinals.example.com"
+fi
+mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+disk_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+[ "$mem_mb" -ge 3500 ] || echo "Warning: ${mem_mb} MB RAM; 4 GB or more is recommended."
+[ "$disk_gb" -ge 25 ] || die "Only ${disk_gb} GB free on /; at least 25 GB is needed."
+
+say "Updating the system"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get -yq upgrade
+apt-get -yq install ca-certificates curl jq openssl ufw
+
+say "Opening the firewall: SSH, 80, 443 and 8226 (BSTY peers)"
+ufw allow OpenSSH >/dev/null
+ufw allow 80/tcp >/dev/null
+ufw allow 443/tcp >/dev/null
+ufw allow 8226/tcp >/dev/null
+ufw --force enable >/dev/null
+ufw status | sed -n '1,12p'
+
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+  say "Installing Docker"
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
+    > /etc/apt/sources.list.d/docker.list
+  apt-get update -q
+  apt-get -yq install docker-ce docker-ce-cli containerd.io docker-compose-plugin
+  systemctl enable --now docker
+fi
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then usermod -aG docker "$SUDO_USER" || true; fi
+
+say "Downloading the latest BSTY Ordinals release"
+TAG=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | jq -r .tag_name)
+[ -n "$TAG" ] && [ "$TAG" != null ] || die "Couldn't find the latest release of ${REPO}."
+echo "Release: $TAG"
+tmp=$(mktemp -d)
+curl -fsSL -o "$tmp/deploy.tgz" "https://github.com/${REPO}/releases/download/${TAG}/bsty-ordinals-deploy-${TAG}.tar.gz"
+curl -fsSL -o "$tmp/SHA256SUMS.txt" "https://github.com/${REPO}/releases/download/${TAG}/SHA256SUMS.txt"
+want=$(awk -v f="bsty-ordinals-deploy-${TAG}.tar.gz" '$2==f {print $1}' "$tmp/SHA256SUMS.txt")
+echo "${want}  $tmp/deploy.tgz" | sha256sum -c - >/dev/null || die "The download didn't match its published checksum."
+tar -xzf "$tmp/deploy.tgz" -C "$tmp"
+mkdir -p "$DIR"
+# Replace the program files, keep .env.
+rsync_like() { cp -a "$tmp/bsty-ordinals-deploy-${TAG}/." "$DIR/"; }
+[ -f "$DIR/.env" ] && cp "$DIR/.env" "$tmp/env.keep"
+rsync_like
+[ -f "$tmp/env.keep" ] && cp "$tmp/env.keep" "$DIR/.env"
+echo "$TAG" > "$DIR/VERSION"
+rm -rf "$tmp"
+cd "$DIR"
+
+set_env() { # key value
+  if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi
+}
+if [ ! -f .env ] || ! grep -q '^ADMIN_PASSWORD=.\+' .env; then
+  say "Creating settings with new random passwords"
+  [ -f .env ] || cp .env.example .env
+  ADMIN_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-28)
+  set_env RPC_PASSWORD "$(openssl rand -hex 24)"
+  set_env ADMIN_PASSWORD "$ADMIN_PASSWORD"
+  umask 077
+  printf 'BSTY Ordinals admin\nURL: %s/admin\nPassword: %s\n' \
+    "$( [ -n "$DOMAIN" ] && echo "https://$DOMAIN" || echo "http://$(curl -fsS https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')")" \
+    "$ADMIN_PASSWORD" > "$SECRETS"
+fi
+chmod 600 .env
+if [ -n "$DOMAIN" ]; then
+  set_env SITE_HTTP_PORT "127.0.0.1:8000"
+  set_env SITE_URL "https://$DOMAIN"
+  set_env TRUST_PROXY "1"
+else
+  set_env SITE_HTTP_PORT "80"
+fi
+
+say "Downloading the BSTY Ordinals images"
+if ! docker compose pull; then
+  echo "The ready-made images couldn't be downloaded (are the GitHub packages public?)."
+  echo "Building them on this server from the $TAG source instead. This takes 20-40 minutes"
+  echo "and needs about 4 GB of free memory."
+  apt-get -yq install git
+  rm -rf "$DIR/src"
+  git clone --quiet --depth 1 --branch "$TAG" "https://github.com/${REPO}" "$DIR/src"
+  owner=$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]')
+  docker build -t "ghcr.io/${owner}/bsty-node:${TAG}" -f "$DIR/src/docker/node/Dockerfile" "$DIR/src"
+  docker build -t "ghcr.io/${owner}/bsty-ordinals-site:${TAG}" -f "$DIR/src/site/Dockerfile" "$DIR/src"
+  docker build -t "ghcr.io/${owner}/bsty-ordinals:${TAG}" -f "$DIR/src/Dockerfile" "$DIR/src"
+fi
+
+say "Starting the node, indexer and website"
+docker compose up -d --no-build
+
+if [ -n "$DOMAIN" ]; then
+  say "Setting up HTTPS for $DOMAIN with Caddy"
+  if ! command -v caddy >/dev/null; then
+    apt-get -yq install debian-keyring debian-archive-keyring apt-transport-https gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -q
+    apt-get -yq install caddy
+  fi
+  cat > /etc/caddy/Caddyfile <<EOF
+$DOMAIN {
+    encode gzip
+    reverse_proxy 127.0.0.1:8000
+}
+EOF
+  systemctl reload caddy || systemctl restart caddy
+  server_ip=$(curl -fsS https://api.ipify.org 2>/dev/null || true)
+  dns_ip=$(getent ahostsv4 "$DOMAIN" | awk '{print $1; exit}' || true)
+  if [ -n "$server_ip" ] && [ "$dns_ip" != "$server_ip" ]; then
+    echo "Note: $DOMAIN points to '${dns_ip:-nothing}', but this server is $server_ip."
+    echo "Add an A record for $DOMAIN -> $server_ip. HTTPS starts working once it resolves."
+  fi
+fi
+
+say "Waiting for the website to answer"
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:$( [ -n "$DOMAIN" ] && echo 8000 || echo 80)/healthz" >/dev/null 2>&1; then break; fi
+  sleep 5
+done
+
+cat <<EOF
+
+────────────────────────────────────────────────────────────────────
+ BSTY Ordinals $TAG is starting.
+
+ Website:   $( [ -n "$DOMAIN" ] && echo "https://$DOMAIN" || echo "http://<this server's IP>" )
+ Admin:     same address + /admin
+ Password:  sudo cat $SECRETS   (save it in your password manager)
+
+ The first start takes 45-60 minutes: the node loads the blockchain
+ snapshot, the indexer works through the chain, then the site builds
+ its catalog. Pages show partial data until then. Watch progress:
+
+   cd $DIR && sudo docker compose logs -f
+
+ Status:    cd $DIR && sudo docker compose ps
+ Update:    sudo bash install-ubuntu.sh $DOMAIN   (keeps your settings)
+────────────────────────────────────────────────────────────────────
+EOF
