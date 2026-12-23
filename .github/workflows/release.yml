@@ -8,6 +8,9 @@ on:
     paths: [Cargo.toml]
   workflow_dispatch:
 
+env:
+  OWNER: globaltoshi
+
 permissions:
   contents: write
   packages: write
@@ -78,7 +81,7 @@ jobs:
           dir="bsty-ordinals-deploy-${{ needs.version.outputs.tag }}"
           mkdir -p "$dir"
           cp -r docker docker-compose.yml .env.example Dockerfile deploy/systemd README.md docs/BSTY.md "$dir/"
-          sed -i "s|ghcr.io/globalboo-st/bsty-ordinals:latest|ghcr.io/globalboo-st/bsty-ordinals:${{ needs.version.outputs.tag }}|; s|ghcr.io/globalboo-st/bsty-node:latest|ghcr.io/globalboo-st/bsty-node:${{ needs.version.outputs.tag }}|" "$dir/docker-compose.yml"
+          sed -i "s|ghcr.io/${{ env.OWNER }}/bsty-ordinals:latest|ghcr.io/${{ env.OWNER }}/bsty-ordinals:${{ needs.version.outputs.tag }}|; s|ghcr.io/${{ env.OWNER }}/bsty-node:latest|ghcr.io/${{ env.OWNER }}/bsty-node:${{ needs.version.outputs.tag }}|" "$dir/docker-compose.yml"
           tar -czf "$dir.tar.gz" "$dir"
       - uses: actions/upload-artifact@v4
         with:
@@ -101,16 +104,16 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/globalboo-st/bsty-ordinals:latest
-            ghcr.io/globalboo-st/bsty-ordinals:${{ needs.version.outputs.tag }}
+            ghcr.io/${{ env.OWNER }}/bsty-ordinals:latest
+            ghcr.io/${{ env.OWNER }}/bsty-ordinals:${{ needs.version.outputs.tag }}
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/node/Dockerfile
           push: true
           tags: |
-            ghcr.io/globalboo-st/bsty-node:latest
-            ghcr.io/globalboo-st/bsty-node:${{ needs.version.outputs.tag }}
+            ghcr.io/${{ env.OWNER }}/bsty-node:latest
+            ghcr.io/${{ env.OWNER }}/bsty-node:${{ needs.version.outputs.tag }}
 
   publish:
     needs: [version, binaries, deploy-bundle]

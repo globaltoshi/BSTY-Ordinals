@@ -12,7 +12,7 @@ services:
     build:
       context: .
       dockerfile: docker/node/Dockerfile
-    image: ghcr.io/globalboo-st/bsty-node:latest
+    image: ghcr.io/globaltoshi/bsty-node:latest
     restart: unless-stopped
     env_file: .env
     volumes:
@@ -23,7 +23,7 @@ services:
 
   indexer:
     build: .
-    image: ghcr.io/globalboo-st/bsty-ordinals:latest
+    image: ghcr.io/globaltoshi/bsty-ordinals:latest
     restart: unless-stopped
     depends_on:
       - node

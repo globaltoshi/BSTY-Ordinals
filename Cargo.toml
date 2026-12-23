@@ -25,7 +25,7 @@ authors = ["The Ord Maintainers"]
 edition = "2024"
 homepage = "https://globalboo.st"
 license = "CC0-1.0"
-repository = "https://github.com/GlobalBoo-st/BSTY-Ordinals"
+repository = "https://github.com/globaltoshi/BSTY-Ordinals"
 rust-version = "1.95.0"
 
 [workspace.dependencies]

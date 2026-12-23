@@ -29,7 +29,7 @@ Full protocol details are in [docs/BSTY.md](docs/BSTY.md).
 You need Docker with the compose plugin, about 15 GB of disk and 4 GB of RAM. The bundle includes the GlobalBoost-Y node, so nothing else needs to be running.
 
 ```sh
-git clone https://github.com/GlobalBoo-st/BSTY-Ordinals
+git clone https://github.com/globaltoshi/BSTY-Ordinals
 cd BSTY-Ordinals
 cp .env.example .env
 nano .env                 # set RPC_PASSWORD to a long random string
@@ -60,7 +60,7 @@ Before you do, point `ORD_BITCOIN_RPC_URL` in `docker-compose.yml` at your node.
 ## Run it without Docker
 
 1. Run globalboostd 25.x with `server=1` and `txindex=1`.
-2. Download `bsty-ord` for your system from the [releases](https://github.com/GlobalBoo-st/BSTY-Ordinals/releases).
+2. Download `bsty-ord` for your system from the [releases](https://github.com/globaltoshi/BSTY-Ordinals/releases).
 3. Start the indexer:
 
    ```sh
