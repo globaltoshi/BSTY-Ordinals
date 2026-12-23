@@ -100,7 +100,7 @@ step "create the inscriptions wallet"
 wallet create | jq -e '.mnemonic | split(" ") | length == 12' >/dev/null || fail "no 12-word mnemonic"
 ADDR=$(wallet receive | jq -r '.addresses[0]')
 echo "receive address $ADDR"
-[[ "$ADDR" == bcrt1p* || "$ADDR" == gbrt1p* || "$ADDR" == *1p* ]] || fail "receive address is not taproot: $ADDR"
+[[ "$ADDR" == gbrt1p* ]] || fail "receive address is not taproot: $ADDR"
 
 step "fund it"
 rpc generatetoaddress 10 "\"$ADDR\"" >/dev/null

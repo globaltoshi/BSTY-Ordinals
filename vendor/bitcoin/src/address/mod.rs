@@ -218,7 +218,7 @@ impl KnownHrp {
             Ok(Self::Mainnet)
         } else if hrp.is_valid_on_testnet() || hrp.is_valid_on_signet() {
             Ok(Self::Testnets)
-        } else if hrp == bech32::hrp::BCRT {
+        } else if hrp == BSTY_REGTEST_HRP {
             Ok(Self::Regtest)
         } else {
             Err(UnknownHrpError(hrp.to_lowercase()))
@@ -230,7 +230,7 @@ impl KnownHrp {
         match self {
             Self::Mainnet => BSTY_HRP,
             Self::Testnets => bech32::hrp::TB,
-            Self::Regtest => bech32::hrp::BCRT,
+            Self::Regtest => BSTY_REGTEST_HRP,
         }
     }
 }
@@ -238,6 +238,9 @@ impl KnownHrp {
 /// BSTY Ordinals: human-readable part of GlobalBoost-Y mainnet segwit and taproot
 /// addresses (`gb1q…`, `gb1p…`).
 pub const BSTY_HRP: Hrp = Hrp::parse_unchecked("gb");
+
+/// BSTY Ordinals: human-readable part of GlobalBoost-Y regtest addresses (`gbrt1…`).
+pub const BSTY_REGTEST_HRP: Hrp = Hrp::parse_unchecked("gbrt");
 
 impl From<Network> for KnownHrp {
     fn from(n: Network) -> Self { Self::from_network(n) }
