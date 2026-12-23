@@ -22,6 +22,8 @@ RUN set -eu; cd /tmp; \
   echo "$BIN_SHA  /usr/local/bin/globalboostd" | sha256sum -c -; \
   rm -rf /tmp/*
 COPY docker/node/entrypoint.sh /usr/local/bin/globalboostd-entrypoint
+RUN useradd --system --home /data --shell /usr/sbin/nologin bsty && mkdir -p /data && chown bsty:bsty /data
+USER bsty
 VOLUME /data
 EXPOSE 8225 8226
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/globalboostd-entrypoint"]

@@ -40,7 +40,7 @@ The hype faded, but the technology stayed. By January 2026 Bitcoin carried more 
 
 ## BSTY's own ordinals
 
-GlobalBoost-Y, running since 2014, activated Taproot at block 447,552 in 2023. The first ordinal inscription on BSTY appeared at block 465,226 in January 2024. Activity peaked in March 2024 with more than 3,700 inscriptions that month. BSTY's first BRC-20 token, **bst**, was deployed on February 29, 2024 at block 472,995 with a 24,000,000 supply.
+GlobalBoost-Y, running since 2014, activated Taproot at block 447,552 in 2023. The first ordinal inscription on BSTY appeared at block 465,226 in January 2024. Activity peaked in March 2024 with more than 3,700 inscriptions that month. BSTY's first BRC-20 token, **BSTY** (on-chain ticker `bst`), was deployed on February 29, 2024 at block 472,995 with a 24,000,000 supply.
 
 In December 2026, BSTY Ordinals launched its own indexer, bsty-ord, a fork of ord adapted to BSTY. It indexes all 11,298 inscriptions on BSTY up to block 613,527. It tracks BRC-20 balances under BSTY's rules and will index Runes from block 625,000. This site replaces the earlier inscribe.globalboost.info.
 
@@ -54,7 +54,7 @@ In December 2026, BSTY Ordinals launched its own indexer, bsty-ord, a fork of or
 | Sep 2023 | Runes announced |
 | 2023 | Taproot activates on BSTY at block 447,552 |
 | Jan 2024 | First inscription on BSTY (block 465,226) |
-| Feb 29, 2024 | `bst`, BSTY's first BRC-20 token, deployed |
+| Feb 29, 2024 | BSTY (ticker `bst`), the first BRC-20 token on BSTY, deployed |
 | Apr 20, 2024 | Runes launch on Bitcoin at block 840,000 |
 | Dec 2026 | BSTY Ordinals indexer and site launch |
 | Block 625,000 | BSTY Runes activate |

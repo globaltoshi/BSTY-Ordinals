@@ -9,6 +9,8 @@ summary: The exact rules BSTY Ordinals uses for BRC-20 tokens, and how they diff
 
 BRC-20 tokens are fungible tokens written as small JSON text inscriptions. BSTY follows the Bitcoin BRC-20 rules with two extensions, so the tokens inscribed on BSTY in 2024 stay valid.
 
+> **BSTY:** BSTY's first BRC-20 token is called **BSTY** on this site. On chain its ticker is `bst`, because that's what its deploy inscription says, so mints and transfers of BSTY must use `"tick":"bst"`.
+
 ## The three operations
 
 ```json
@@ -31,8 +33,8 @@ All values must be JSON strings, like `"20000"` and not `20000`. The inscription
 
 ## Where BSTY differs from Bitcoin
 
-1. **Tickers can be 1 to 4 characters.** Bitcoin requires exactly 4. BSTY's first token, `bst`, has 3, and `GM` has 2.
-2. **`amt` works as the supply in a deploy.** The `bst` and `nft` deploys gave their supply as `amt` instead of `max`. When both are present, `max` wins.
+1. **Tickers can be 1 to 4 characters.** Bitcoin requires exactly 4. The BSTY token's on-chain ticker, `bst`, has 3, and `GM` has 2.
+2. **`amt` works as the supply in a deploy.** The BSTY (`bst`) and `nft` deploys gave their supply as `amt` instead of `max`. When both are present, `max` wins.
 
 ## Rules
 
@@ -66,7 +68,7 @@ At block 613,527:
 
 | Token | Deployed | Supply | Mint limit | Mints | Minted |
 |---|---|---|---|---|---|
-| [bst](/token/bst) | 472,995 | 24,000,000 | 200,000 | 492 | 14,160,000 |
+| [BSTY](/token/bst) (on chain: `bst`) | 472,995 | 24,000,000 | 200,000 | 492 | 14,160,000 |
 | [nft](/token/nft) | 474,139 | 10,000 | 50 | 37 | 1,850 |
 | [GM](/token/gm) | 507,520 | 24,000,000 | 200 | 0 | 0 |
 

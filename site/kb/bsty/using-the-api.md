@@ -22,13 +22,15 @@ Each item has the inscription `id`, `number`, `content_type`, `kind`, `height` a
 ```sh
 # Images only, oldest first
 curl "https://YOUR-SITE/api/inscriptions?kind=image&sort=oldest"
-# Everything that mentions the bst token
+# Everything that mentions the BSTY token (on-chain ticker bst)
 curl "https://YOUR-SITE/api/inscriptions?tick=bst"
 # Text search
 curl "https://YOUR-SITE/api/inscriptions?q=globalboost"
 ```
 
 ## Token supply and holders
+
+API calls use the ticker written on chain. For the BSTY token, that's `bst`.
 
 ```sh
 curl https://YOUR-SITE/api/ord/brc20/ticker/bst

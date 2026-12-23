@@ -50,7 +50,11 @@ Inscribing directly from this site is planned. Until then, use a tool that suppo
 
 ## Tokens
 
-### Why is `bst` valid when it has only 3 letters?
+### Why does the BSTY token have the ticker `bst` on chain?
+
+That's what its deploy inscription, in February 2024, wrote. The ticker on chain can't change, so this site shows the token as **BSTY**. Mints and transfers still have to use `"tick":"bst"`.
+
+### Why is a 3-letter ticker valid?
 
 BSTY BRC-20 allows tickers of 1 to 4 characters. That way the tokens made on BSTY in 2024 stay valid. See [BSTY BRC-20](/learn/bsty-brc-20).
 

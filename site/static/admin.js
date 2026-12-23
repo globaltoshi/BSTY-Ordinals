@@ -15,6 +15,13 @@
     } catch (_) {}
     return `${flag} ${name}`;
   };
+  // Only on-site paths become links; anything else (for example javascript:) stays text.
+  const pathLink = (p) => (/^\/(?!\/)[^\s"'<>]*$/.test(String(p)) ? `<a href="${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a>` : esc(p));
+  const insLink = (r, bold) => {
+    const label = r.number != null ? `#${fmt(r.number)}` : esc(String(r.id || "").slice(0, 16));
+    const inner = bold ? `<b>${label}</b>` : label;
+    return r.number != null ? `<a href="/inscription/${encodeURIComponent(r.number)}" target="_blank" rel="noopener">${inner}</a>` : inner;
+  };
   const dur = (s) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`);
   const ago = (ts) => {
     const s = Date.now() / 1000 - ts;
@@ -59,18 +66,18 @@
     start();
   });
   $("#logout").addEventListener("click", async () => {
-    await fetch("/api/admin/logout", { method: "POST" });
+    await fetch("/api/admin/logout", { method: "POST", headers: { "X-Requested-With": "bsty-admin" } });
     showLogin("Signed out.");
   });
 
   // ------------------------------------------------------------------ helpers
   const thumb = (r) => {
-    if (!r || !r.id) return `<span class="mini-thumb">?</span>`;
+    if (!r || !/^[0-9a-f]{64}i\d+$/.test(r.id || "")) return `<span class="mini-thumb">?</span>`;
     if (r.kind === "image" || r.kind === "svg") return `<span class="mini-thumb"><img src="/content/${r.id}" alt="" loading="lazy"></span>`;
     const icon = { text: "T", brc20: "◎", html: "</>", video: "▶", audio: "♫", pdf: "▤" }[r.kind] || "◈";
     return `<span class="mini-thumb">${icon}</span>`;
   };
-  const bars = (rows, { label = (r) => r.key, value = (r) => r.views, cls = "", empty = "No data yet." } = {}) => {
+  const bars = (rows, { label = (r) => esc(r.key), value = (r) => r.views, cls = "", empty = "No data yet." } = {}) => {
     if (!rows?.length) return `<p class="dim">${empty}</p>`;
     const max = Math.max(...rows.map(value), 1);
     return `<div class="bars">${rows.map((r) => `<div class="bar ${cls}" style="--w:${((value(r) / max) * 100).toFixed(1)}%"><span>${label(r)}</span><b>${fmt(value(r))}</b></div>`).join("")}</div>`;
@@ -134,10 +141,10 @@
       </div>
       <div class="a-card" style="margin-bottom:16px"><h3>Traffic <small>${a.bucket < 86400 ? "per hour" : "per day"}</small></h3>${lineChart(a.series, a.bucket, Date.now() / 1000 - spans[range])}</div>
       <div class="a-grid">
-        <div class="a-card"><h3>Top pages</h3>${bars(a.top_pages, { label: (r) => `<a href="${esc(r.key)}" target="_blank" rel="noopener">${esc(r.key)}</a>` })}</div>
-        <div class="a-card"><h3>Top inscriptions <a class="btn btn-sm" href="#content">More</a></h3>${a.top_inscriptions.length ? `<table class="a-table"><tbody>${a.top_inscriptions.slice(0, 8).map((r) => `<tr><td><div class="row-flex">${thumb(r)}<a href="/inscription/${r.number ?? r.id}" target="_blank" rel="noopener">#${fmt(r.number)}</a></div></td><td class="dim">${esc(r.content_type || "")}</td><td style="text-align:right"><b>${fmt(r.views)}</b></td></tr>`).join("")}</tbody></table>` : `<p class="dim">No inscription views yet.</p>`}</div>
+        <div class="a-card"><h3>Top pages</h3>${bars(a.top_pages, { label: (r) => pathLink(r.key) })}</div>
+        <div class="a-card"><h3>Top inscriptions <a class="btn btn-sm" href="#content">More</a></h3>${a.top_inscriptions.length ? `<table class="a-table"><tbody>${a.top_inscriptions.slice(0, 8).map((r) => `<tr><td><div class="row-flex">${thumb(r)}${insLink(r)}</div></td><td class="dim">${esc(r.content_type || "")}</td><td style="text-align:right"><b>${fmt(r.views)}</b></td></tr>`).join("")}</tbody></table>` : `<p class="dim">No inscription views yet.</p>`}</div>
         <div class="a-card"><h3>Referrers</h3>${bars(a.referrers, { cls: "red", empty: "No referrals yet. Visitors arriving from other sites show up here." })}</div>
-        <div class="a-card"><h3>Countries</h3>${bars(a.countries, { label: (r) => COUNTRY(r.key), empty: "Country needs a host or proxy that sets a country header (for example Cloudflare's CF-IPCountry)." })}</div>
+        <div class="a-card"><h3>Countries</h3>${bars(a.countries, { label: (r) => esc(COUNTRY(r.key)), empty: "Country needs a host or proxy that sets a country header (for example Cloudflare's CF-IPCountry)." })}</div>
         <div class="a-card"><h3>Sections</h3>${bars(a.top_kinds, { label: (r) => esc(r.key) })}</div>
         <div class="a-card"><h3>Entry pages</h3>${bars(a.entry_pages, { label: (r) => esc(r.key) })}</div>
       </div>
@@ -169,7 +176,7 @@
       const a = await api("/api/admin/analytics?range=24h");
       view.innerHTML = `<div class="a-head"><div><h1>Live visitors</h1><p>Visitors in the last 5 minutes. Updates every 10 seconds.</p></div></div>
         <div class="a-grid"><div class="a-card" style="text-align:center;padding:40px"><div class="l dim" style="text-transform:uppercase;letter-spacing:.1em;font-size:12px;font-weight:700"><span class="live-dot"></span>On the site now</div><div class="big-number" style="margin-top:12px">${fmt(a.live.visitors)}</div></div>
-        <div class="a-card"><h3>What they're looking at</h3>${bars(a.live.pages, { label: (r) => `<a href="${esc(r.path)}" target="_blank" rel="noopener">${esc(r.path)}</a>`, value: (r) => r.visitors, empty: "Nobody right now." })}</div></div>
+        <div class="a-card"><h3>What they're looking at</h3>${bars(a.live.pages, { label: (r) => pathLink(r.path), value: (r) => r.visitors, empty: "Nobody right now." })}</div></div>
         <div class="a-card" style="margin-top:16px"><h3>Last 24 hours</h3>${lineChart(a.series, a.bucket, Date.now() / 1000 - 86400)}</div>`;
     }
     await draw();
@@ -181,18 +188,18 @@
     const a = await api(`/api/admin/analytics?range=${range}`);
     view.innerHTML = `<div class="a-head"><div><h1>Popular content</h1><p>The most viewed inscriptions (${esc(range)}). Feature one to pin it in the homepage showcase, or hide it from the site.</p></div></div>
       <div class="a-card"><table class="a-table"><thead><tr><th>Inscription</th><th>Type</th><th style="text-align:right">Views</th><th style="text-align:right">Visitors</th><th></th></tr></thead><tbody>
-      ${a.top_inscriptions.map((r) => `<tr><td><div class="row-flex">${thumb(r)}<a href="/inscription/${r.number ?? r.id}" target="_blank" rel="noopener"><b>#${fmt(r.number)}</b></a></div></td><td class="dim">${esc(r.content_type || "")}</td><td style="text-align:right">${fmt(r.views)}</td><td style="text-align:right">${fmt(r.visitors)}</td>
+      ${a.top_inscriptions.map((r) => `<tr><td><div class="row-flex">${thumb(r)}${insLink(r, true)}</div></td><td class="dim">${esc(r.content_type || "")}</td><td style="text-align:right">${fmt(r.views)}</td><td style="text-align:right">${fmt(r.visitors)}</td>
         <td style="text-align:right;white-space:nowrap"><button class="btn btn-sm" data-feature="${esc(r.id)}">★ Feature</button> <button class="btn btn-sm" data-hide="${esc(r.id)}">⊘ Hide</button></td></tr>`).join("") || `<tr><td colspan="5" class="dim">No inscription views yet.</td></tr>`}
       </tbody></table></div>`;
   };
 
   pages.showcase = async () => {
-    const [featured, show] = await Promise.all([api("/api/admin/featured"), fetch("/api/showcase").then((r) => r.json())]);
+    const [featured, show] = await Promise.all([api("/api/admin/featured"), fetch("/api/showcase", { cache: "no-store" }).then((r) => r.json())]);
     view.innerHTML = `<div class="a-head"><div><h1>Showcase</h1><p>The homepage carousel shows your featured picks first, then the most viewed artwork, then striking recent inscriptions.</p></div></div>
       <div class="a-card" style="margin-bottom:16px"><h3>Feature an inscription</h3>
         <form class="row-flex" id="feat-form" style="flex-wrap:wrap"><input class="input" name="id" placeholder="Inscription number or ID" required style="flex:1;min-width:220px"><input class="input" name="note" placeholder="Note (optional, admin only)" style="flex:1;min-width:200px"><button class="btn btn-brand">★ Feature</button></form></div>
       <div class="a-card" style="margin-bottom:16px"><h3>Featured <small>${featured.length} pinned, in carousel order</small></h3>
-        ${featured.length ? `<table class="a-table"><tbody>${featured.map((f, i) => `<tr><td><div class="row-flex">${thumb(f)}<a href="/inscription/${f.number ?? f.id}" target="_blank" rel="noopener"><b>#${fmt(f.number)}</b></a><span class="dim">${esc(f.note || "")}</span></div></td>
+        ${featured.length ? `<table class="a-table"><tbody>${featured.map((f, i) => `<tr><td><div class="row-flex">${thumb(f)}${insLink(f, true)}<span class="dim">${esc(f.note || "")}</span></div></td>
           <td style="text-align:right;white-space:nowrap">${i ? `<button class="btn btn-sm" data-move="${i}" data-dir="-1">↑</button>` : ""} ${i < featured.length - 1 ? `<button class="btn btn-sm" data-move="${i}" data-dir="1">↓</button>` : ""} <button class="btn btn-sm" data-unfeature="${esc(f.id)}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<p class="dim">Nothing pinned yet. The carousel fills itself from popular and recent artwork.</p>`}</div>
       <div class="a-card"><h3>Showcase right now</h3><div class="mod-grid">${show.items.map((s) => modItem(s, `<span class="badge ${s.reason === "featured" ? "gold" : s.reason === "popular" ? "red" : ""}">${s.reason}</span>`)).join("")}</div></div>`;
     $("#feat-form").addEventListener("submit", async (e) => {
@@ -218,7 +225,7 @@
   };
 
   const modItem = (r, extra = "") => {
-    const media = r.kind === "image" || r.kind === "svg" ? `<img src="/content/${r.id}" alt="" loading="lazy">` : r.kind === "html" ? `<iframe data-src="/preview/${r.id}" sandbox="allow-scripts" loading="lazy" tabindex="-1"></iframe>` : `<div class="txt">${esc((r.snippet || r.content_type || "").slice(0, 200))}</div>`;
+    const media = r.kind === "image" || r.kind === "svg" ? `<img src="/content/${r.id}" alt="Inscription ${fmt(r.number)}" loading="lazy">` : r.kind === "html" ? `<iframe src="/preview/${r.id}" sandbox="allow-scripts" loading="lazy" tabindex="-1" title="Inscription ${fmt(r.number)}"></iframe>` : `<div class="txt">${esc((r.snippet || r.content_type || "").slice(0, 200))}</div>`;
     return `<div class="mod-item${r.hidden ? " is-hidden" : ""}"><a class="thumb" href="/inscription/${r.number}" target="_blank" rel="noopener">${media}</a>
       <div class="acts"><b>#${fmt(r.number)}</b>${extra}</div>
       <div class="acts">${r.hidden ? `<button class="btn btn-sm" data-unhide="${esc(r.id)}">Unhide</button>` : `<button class="btn btn-sm" data-hide="${esc(r.id)}">⊘ Hide</button>`}<button class="btn btn-sm" data-feature="${esc(r.id)}">★</button></div></div>`;
@@ -232,11 +239,10 @@
       <div class="a-card" style="margin-bottom:16px"><h3>Hide an inscription</h3>
         <form class="row-flex" id="hide-form" style="flex-wrap:wrap"><input class="input" name="id" placeholder="Inscription number or ID" required style="flex:1;min-width:220px"><input class="input" name="reason" placeholder="Reason (admin only)" style="flex:1;min-width:200px"><button class="btn btn-brand">⊘ Hide</button></form></div>
       <div class="a-card" style="margin-bottom:16px"><h3>Hidden <small>${hidden.length}</small></h3>
-        ${hidden.length ? `<table class="a-table"><tbody>${hidden.map((h) => `<tr><td><div class="row-flex">${thumb(h)}<a href="/inscription/${h.number ?? h.id}" target="_blank" rel="noopener"><b>#${fmt(h.number)}</b></a></div></td><td class="dim">${esc(h.reason || "")}</td><td class="dim">${ago(h.added)}</td><td style="text-align:right"><button class="btn btn-sm" data-unhide="${esc(h.id)}">Unhide</button></td></tr>`).join("")}</tbody></table>` : `<p class="dim">Nothing hidden.</p>`}</div>
+        ${hidden.length ? `<table class="a-table"><tbody>${hidden.map((h) => `<tr><td><div class="row-flex">${thumb(h)}${insLink(h, true)}</div></td><td class="dim">${esc(h.reason || "")}</td><td class="dim">${ago(h.added)}</td><td style="text-align:right"><button class="btn btn-sm" data-unhide="${esc(h.id)}">Unhide</button></td></tr>`).join("")}</tbody></table>` : `<p class="dim">Nothing hidden.</p>`}</div>
       <div class="a-card"><h3>Review inscriptions <span class="row-flex"><span class="chips" id="modkinds">${[["visual", "Art & images"], ["text", "Text"], ["html", "HTML"], ["video", "Video"], ["", "All"]].map(([k, l]) => `<button class="chip${k === kind ? " on" : ""}" data-k="${k}">${l}</button>`).join("")}</span></span></h3>
         <div class="mod-grid">${latest.items.map((r) => modItem(r)).join("")}</div>
         <div class="row-flex" style="justify-content:center;margin-top:16px">${page ? `<button class="btn" data-modpage="${page - 1}">← Newer</button>` : ""}<span class="dim">Page ${page + 1} of ${Math.ceil(latest.total / 60)}</span>${latest.more ? `<button class="btn" data-modpage="${page + 1}">Older →</button>` : ""}</div></div>`;
-    $$("iframe[data-src]", view).forEach((f) => (f.src = f.dataset.src));
     $("#hide-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -289,7 +295,7 @@
         <td style="text-align:right;white-space:nowrap"><a class="btn btn-sm" href="/learn/${esc(a.slug)}" target="_blank" rel="noopener">View</a> <button class="btn btn-sm" data-edit="${esc(a.slug)}">Edit</button> ${a.deleted ? `<button class="btn btn-sm" data-restore="${esc(a.slug)}">Restore</button>` : `<button class="btn btn-sm" data-del="${esc(a.slug)}">Unpublish</button>`}</td></tr>`).join("")}</tbody></table></div>`).join("")}`;
     view.onclick = async (e) => {
       const ed = e.target.closest("[data-edit]");
-      if (ed) return editArticle(ed.dataset.edit);
+      if (ed) return (location.hash = ed.dataset.edit ? `#kb/${ed.dataset.edit}` : "#kb/new");
       const d = e.target.closest("[data-del]");
       if (d && confirm("Unpublish this article? You can restore it later.")) {
         await api("/api/admin/kb/delete", { slug: d.dataset.del });
@@ -311,18 +317,26 @@
     view.innerHTML = `<div class="a-head"><div><h1>${slug ? "Edit article" : "New article"}</h1><p>Markdown: <code>## Heading</code>, <code>**bold**</code>, <code>[link](https://…)</code>, lists, tables, <code>&gt; **Note:** …</code> callouts and code blocks.</p></div>
       <div class="row-flex"><a class="btn" href="#kb">Cancel</a><button class="btn btn-brand" id="save">Save and publish</button></div></div>
       <div class="form-grid" style="margin-bottom:16px">
-        <div class="field"><label>Title</label><input class="input" id="f-title" value="${esc(a.title)}"></div>
-        <div class="field"><label>Address</label><input class="input" id="f-slug" value="${esc(a.slug)}" ${slug ? "readonly" : ""} placeholder="my-article"><small>/learn/<span id="slug-preview">${esc(a.slug)}</span></small></div>
-        <div class="field"><label>Category</label><input class="input" id="f-cat" value="${esc(a.category)}" list="cats"><datalist id="cats">${["Start here", "BSTY", "Inscriptions", "Tokens", "Runes", "Guides", "Developers", "Reference"].map((c) => `<option value="${c}">`).join("")}</datalist></div>
-        <div class="field"><label>Order</label><input class="input" id="f-pos" type="number" value="${esc(a.position)}"><small>Lower numbers come first.</small></div>
-        <div class="field" style="grid-column:1/-1"><label>Summary</label><input class="input" id="f-sum" value="${esc(a.summary)}"></div>
+        <div class="field"><label for="f-title">Title</label><input class="input" id="f-title" value="${esc(a.title)}"></div>
+        <div class="field"><label for="f-slug">Address</label><input class="input" id="f-slug" value="${esc(a.slug)}" ${slug ? "readonly" : ""} placeholder="my-article"><small>/learn/<span id="slug-preview">${esc(a.slug)}</span></small></div>
+        <div class="field"><label for="f-cat">Category</label><input class="input" id="f-cat" value="${esc(a.category)}" list="cats"><datalist id="cats">${["Start here", "BSTY", "Inscriptions", "Tokens", "Runes", "Guides", "Developers", "Reference"].map((c) => `<option value="${c}">`).join("")}</datalist></div>
+        <div class="field"><label for="f-pos">Order</label><input class="input" id="f-pos" type="number" value="${esc(a.position)}"><small>Lower numbers come first.</small></div>
+        <div class="field" style="grid-column:1/-1"><label for="f-sum">Summary</label><input class="input" id="f-sum" value="${esc(a.summary)}"></div>
       </div>
-      <div class="editor"><textarea class="md" id="f-body" spellcheck="true">${esc(a.body)}</textarea><div class="preview prose" id="preview"></div></div>`;
+      <div class="editor"><textarea class="md" id="f-body" spellcheck="true" aria-label="Article text (Markdown)">${esc(a.body)}</textarea><div class="preview prose" id="preview"></div></div>`;
     const preview = async () => {
       const r = await api("/api/admin/kb/preview", { body: $("#f-body").value });
       $("#preview").innerHTML = r.html;
     };
     let t;
+    let dirty = false;
+    const warn = (e) => {
+      if (dirty) (e.preventDefault(), (e.returnValue = ""));
+    };
+    window.addEventListener("beforeunload", warn);
+    unsaved = () => dirty;
+    onRouteLeave = () => window.removeEventListener("beforeunload", warn);
+    view.addEventListener("input", () => (dirty = true));
     $("#f-body").addEventListener("input", () => {
       clearTimeout(t);
       t = setTimeout(preview, 400);
@@ -338,6 +352,7 @@
       try {
         const r = await api("/api/admin/kb", { slug: $("#f-slug").value, title: $("#f-title").value, category: $("#f-cat").value, summary: $("#f-sum").value, body: $("#f-body").value, position: Number($("#f-pos").value) || 100 });
         toast("Saved and published");
+        dirty = false;
         location.hash = "#kb";
         if (!slug) window.open(`/learn/${r.slug}`, "_blank");
       } catch (err) {
@@ -359,6 +374,8 @@
         ${f("hero_title", "Hero headline")}${f("site_title", "Site name")}
         ${f("hero_subtitle", "Hero text", "", "textarea")}${f("tagline", "Tagline", "Used in search results and share cards.", "textarea")}
         ${f("showcase_size", "Showcase size", "How many inscriptions the homepage carousel shows.", "number")}</div></div>
+      <div class="a-card" style="margin-bottom:16px"><h3>Token names</h3><div class="form-grid">
+        <div class="field" style="grid-column:1/-1"><label for="s-labels">Display names for BRC-20 tickers</label><input class="input" id="s-labels" value="${esc(Object.entries(s.ticker_labels || {}).map(([k, v]) => `${k}=${v}`).join(", "))}"><small>For example <code>bst=BSTY</code>. The site shows the name; mints and transfers still use the ticker written on chain.</small></div></div></div>
       <div class="a-card"><h3>Analytics</h3><div class="form-grid">${f("analytics_retention_days", "Keep visit data for (days)", "Older visit records are deleted automatically.", "number")}</div></div>`;
     $("#save").addEventListener("click", async () => {
       const out = {};
@@ -366,8 +383,15 @@
         const el = $(`#s-${k}`);
         out[k] = el.type === "number" ? Number(el.value) : el.value;
       }
-      await api("/api/admin/settings", out);
-      toast("Settings saved");
+      out.ticker_labels = Object.fromEntries(
+        $("#s-labels").value.split(",").map((x) => x.split("=").map((y) => y.trim())).filter((x) => x.length === 2 && x[0] && x[1]).map(([k, v]) => [k.toLowerCase(), v])
+      );
+      try {
+        await api("/api/admin/settings", out);
+        toast("Settings saved");
+      } catch (err) {
+        toast(err.message);
+      }
     });
   };
 
@@ -399,11 +423,30 @@
   };
 
   // ------------------------------------------------------------------ routing
+  let unsaved = null;
+  let onRouteLeave = null;
+  let lastHash = location.hash;
   async function route() {
+    if (unsaved && unsaved() && location.hash !== lastHash && !confirm("Leave without saving your changes?")) {
+      history.replaceState(null, "", lastHash || "#kb");
+      return;
+    }
+    unsaved = null;
+    if (onRouteLeave) onRouteLeave();
+    onRouteLeave = null;
+    lastHash = location.hash;
     clearTimers();
     view.onclick = null;
-    const page = (location.hash || "#dashboard").slice(1);
+    const [page, arg] = (location.hash || "#dashboard").slice(1).split("/");
     $$("#admin-nav a[data-page]").forEach((a) => a.classList.toggle("on", a.dataset.page === page));
+    if (page === "kb" && arg) {
+      view.innerHTML = `<div class="spinner"></div>`;
+      try {
+        return await editArticle(arg === "new" ? "" : arg);
+      } catch (err) {
+        return (view.innerHTML = `<div class="notice">Couldn't load this article: ${esc(err.message)}</div>`);
+      }
+    }
     view.innerHTML = `<div class="spinner"></div>`;
     try {
       await (pages[page] || pages.dashboard)();

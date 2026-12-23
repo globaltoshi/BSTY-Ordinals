@@ -27,7 +27,7 @@ It also adds a BRC-20 indexer that matches the tokens already minted on BSTY. It
 | | From block | Notes |
 | --- | --- | --- |
 | Inscriptions | 465,000 | Every Ordinals envelope since the first one, at block 465,226. All are numbered from 0 up; there are no "cursed" negative numbers. |
-| BRC-20 tokens | 465,000 | Deploy, mint and transfer. Includes BSTY's existing tokens: `bst` (deployed at 472,995), `nft` and `gm`. |
+| BRC-20 tokens | 465,000 | Deploy, mint and transfer. Includes BSTY's existing tokens: BSTY (on-chain ticker `bst`, deployed at 472,995), `nft` and `gm`. The site shows `bst` as BSTY. |
 | BSTY Runes | 625,000 | The Runes protocol, active on BSTY from block 625,000. |
 | Addresses | 0 | Outputs, inscriptions and rune balances per address. |
 | Sats | optional | Sat numbers and rarity under BSTY's own reward schedule. Turn it on with `ORD_INDEX_SATS=true`. |
@@ -193,7 +193,7 @@ Amounts come in two forms. The plain fields are decimal strings such as `"20000"
 
 A separate CI job indexes the real BSTY chain from the bootstrap snapshot, with the node offline. It then checks the result against facts read from the chain with globalboostd:
 
-- `bst`: 492 mints, 14,160,000 minted
+- BSTY (`bst`): 492 mints, 14,160,000 minted
 - `nft`: 37 mints, 1,850 minted
 - `gm`: deployed
 - `test`: never deployed

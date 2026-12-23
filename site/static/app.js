@@ -23,7 +23,11 @@
   const ID_RE = /^[0-9a-f]{64}i\d+$/;
   const KIND_LABEL = { image: "Image", text: "Text", brc20: "BRC-20", html: "HTML", svg: "SVG", video: "Video", audio: "Audio", pdf: "PDF", model: "3D", other: "Other" };
 
-  let SITE = { hidden: [] };
+  let SITE = { hidden: [], labels: {} };
+  // Display name for a BRC-20 ticker. The on-chain ticker stays what was inscribed (for
+  // example bst); the label is what people see (BSTY).
+  const L = (tick, fallback) => (SITE.labels || {})[String(tick || "").toLowerCase()] || fallback || tick || "";
+  const onChainNote = (tick) => (L(tick) !== tick && (SITE.labels || {})[String(tick).toLowerCase()] ? ` <span class="badge" style="text-transform:none" title="The ticker written on chain">on chain: ${esc(tick)}</span>` : "");
   let STATS = null;
   const hiddenSet = () => new Set(SITE.hidden || []);
 
@@ -133,7 +137,7 @@
       amt = j.amt || j.max || "";
     } catch (_) {}
     const op = ins.brc20?.op || "brc-20";
-    return `<div class="brc"><span class="op ${esc(op)}">${esc(op)}</span><span class="tick">${esc(ins.brc20?.tick || "")}</span>${amt ? `<span class="amt">${esc(fmt(amt))}</span>` : ""}</div>`;
+    return `<div class="brc"><span class="op ${esc(op)}">${esc(op)}</span><span class="tick">${esc(L(ins.brc20?.tick))}</span>${amt ? `<span class="amt">${esc(fmt(amt))}</span>` : ""}</div>`;
   }
   function thumbInner(ins, { live = false } = {}) {
     if (ins.hidden || hiddenSet().has(ins.id)) return `<div class="icon">⊘<small>Hidden by moderators</small></div>`;
@@ -183,7 +187,7 @@
       case "audio":
         return `<div style="padding:40px;width:100%"><div class="icon" style="font-size:60px;text-align:center">♫</div><audio src="${src}" controls></audio></div>`;
       case "pdf":
-        return `<iframe src="${src}" title="PDF" style="background:#fff"></iframe>`;
+        return `<div style="width:100%;text-align:center"><p style="padding:16px 16px 0"><a class="btn btn-brand" href="${src}" target="_blank" rel="noopener">Open the PDF ↗</a></p><iframe src="${src}" title="PDF document" style="background:#fff"></iframe></div>`;
       case "brc20":
       case "text": {
         let text = ins.snippet || "";
@@ -206,29 +210,48 @@
   }
 
   // ------------------------------------------------------------------ lightbox (quick view)
-  const lb = { list: [], i: 0 };
+  const lb = { list: [], i: 0, opener: null };
   async function openLightbox(list, i) {
     lb.list = list;
     lb.i = i;
+    lb.opener = document.activeElement;
     const box = $("#lightbox");
     box.hidden = false;
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
     document.body.style.overflow = "hidden";
-    renderLightbox();
+    await renderLightbox();
+    $("[data-lb=close]", box)?.focus();
   }
   async function renderLightbox() {
     const ins = lb.list[lb.i];
     const box = $("#lightbox");
-    box.innerHTML = `<div class="lb-top"><b>Inscription #${fmt(ins.number)}</b><span class="muted">${esc(ins.content_type)} · ${bytes(ins.content_length)} · block ${fmt(ins.height)}</span><button class="btn btn-sm" data-lb="close">Close ✕</button></div>
+    box.setAttribute("aria-label", `Inscription ${ins.number}`);
+    const keep = box.contains(document.activeElement) ? document.activeElement.dataset.lb : null;
+    box.innerHTML = `<div class="lb-top"><b>Inscription #${fmt(ins.number)}</b><span class="muted lb-meta">${esc(ins.content_type)} · ${bytes(ins.content_length)} · block ${fmt(ins.height)}</span><button class="btn btn-sm" data-lb="close">Close ✕</button></div>
       <div class="lb-stage">${spinner()}</div>
       <div class="lb-bottom"><a class="btn btn-brand" href="/inscription/${ins.number}" data-link data-lb="close">Open details</a><button class="btn" data-copy="${location.origin}/inscription/${ins.number}">Copy link</button></div>
       <button class="lb-arrow prev" data-lb="prev" aria-label="Previous">‹</button><button class="lb-arrow next" data-lb="next" aria-label="Next">›</button>`;
-    $(".lb-stage", box).innerHTML = await fullViewer(ins);
+    if (keep) $(`[data-lb=${keep}]`, box)?.focus();
+    const stage = $(".lb-stage", box);
+    stage.innerHTML = await fullViewer(ins);
+    let x0 = null;
+    stage.addEventListener("touchstart", (e) => (x0 = e.touches[0].clientX), { passive: true });
+    stage.addEventListener("touchend", (e) => {
+      if (x0 == null) return;
+      const dx = e.changedTouches[0].clientX - x0;
+      if (Math.abs(dx) > 50) $(`[data-lb=${dx < 0 ? "next" : "prev"}]`)?.click();
+      x0 = null;
+    });
   }
   function closeLightbox() {
     const box = $("#lightbox");
+    if (box.hidden) return;
     box.hidden = true;
     box.innerHTML = "";
     document.body.style.overflow = "";
+    if (lb.opener && document.contains(lb.opener)) lb.opener.focus();
+    lb.opener = null;
   }
   $("#lightbox").addEventListener("click", (e) => {
     const a = e.target.closest("[data-lb]");
@@ -245,7 +268,29 @@
       if (e.key === "Escape") closeLightbox();
       if (e.key === "ArrowRight") $("[data-lb=next]")?.click();
       if (e.key === "ArrowLeft") $("[data-lb=prev]")?.click();
+      if (e.key === "Tab") {
+        // Keep focus inside the dialog.
+        const f = $$("#lightbox button, #lightbox a[href]");
+        if (f.length) {
+          const i = f.indexOf(document.activeElement);
+          if (e.shiftKey && i <= 0) (e.preventDefault(), f[f.length - 1].focus());
+          else if (!e.shiftKey && (i === f.length - 1 || i < 0)) (e.preventDefault(), f[0].focus());
+        }
+      }
       return;
+    }
+    if (e.key === "Escape") {
+      const open = $(".nav-item.open", nav);
+      if (open) {
+        setMenu(open, false);
+        $(".nav-btn", open).focus();
+        return;
+      }
+      if (nav.classList.contains("open")) {
+        closeMobileNav();
+        $("#hamburger").focus();
+        return;
+      }
     }
     if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)) {
       e.preventDefault();
@@ -255,7 +300,7 @@
 
   // ------------------------------------------------------------------ search
   async function resolveSearch(q) {
-    q = q.trim();
+    q = q.trim().replace(/^#(?=\d+$)/, "");
     const out = [];
     if (!q) return out;
     const lower = q.toLowerCase();
@@ -269,7 +314,7 @@
     if (/^(gb1[02-9ac-hj-np-z]{8,90}|[XYxy][1-9A-HJ-NP-Za-km-z]{25,40})$/.test(q)) out.push({ href: `/address/${q}`, label: `Address ${short(q, 10, 8)}`, kind: "Address" });
     try {
       const toks = await api("/api/ord/brc20/tickers", { ttl: 60000 });
-      toks.filter((t) => t.tick.includes(lower)).slice(0, 5).forEach((t) => out.push({ href: `/token/${t.tick}`, label: `${t.display} token · ${fmt(t.holders)} holders`, kind: "BRC-20" }));
+      toks.filter((t) => t.tick.includes(lower) || L(t.tick, "").toLowerCase().includes(lower)).slice(0, 5).forEach((t) => out.push({ href: `/token/${t.tick}`, label: `${L(t.tick, t.display)} token · ${fmt(t.holders)} holders`, kind: "BRC-20" }));
     } catch (_) {}
     if (q.length >= 2) {
       try {
@@ -280,7 +325,7 @@
     return out;
   }
   async function submitSearch(q) {
-    q = q.trim();
+    q = q.trim().replace(/^#(?=\d+$)/, "");
     if (!q) return;
     beacon({ e: "search", v: q });
     const results = await resolveSearch(q);
@@ -297,43 +342,56 @@
 
   // ------------------------------------------------------------------ navigation chrome
   const nav = $("#mainnav");
+  const hoverable = () => matchMedia("(min-width: 1021px) and (hover: hover)").matches;
+  function setMenu(item, open) {
+    item.classList.toggle("open", open);
+    $(".nav-btn", item).setAttribute("aria-expanded", String(open));
+    if (!open) delete item.dataset.hover;
+  }
+  const closeMenus = (except) => $$(".nav-item.open", nav).forEach((x) => x !== except && setMenu(x, false));
   $$(".nav-item", nav).forEach((item) => {
     const btn = $(".nav-btn", item);
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const open = !item.classList.contains("open");
-      $$(".nav-item.open", nav).forEach((x) => {
-        x.classList.remove("open");
-        $(".nav-btn", x).setAttribute("aria-expanded", "false");
-      });
-      if (open) {
-        item.classList.add("open");
-        btn.setAttribute("aria-expanded", "true");
+      if (item.classList.contains("open") && item.dataset.hover) {
+        // Opened by hovering: a click confirms it rather than closing it.
+        delete item.dataset.hover;
+        return;
       }
+      const open = !item.classList.contains("open");
+      closeMenus(item);
+      setMenu(item, open);
     });
     item.addEventListener("mouseenter", () => {
-      if (matchMedia("(min-width: 1021px) and (hover: hover)").matches) {
-        $$(".nav-item.open", nav).forEach((x) => x !== item && x.classList.remove("open"));
-        item.classList.add("open");
+      if (!hoverable()) return;
+      closeMenus(item);
+      if (!item.classList.contains("open")) {
+        setMenu(item, true);
+        item.dataset.hover = "1";
       }
     });
-    item.addEventListener("mouseleave", () => {
-      if (matchMedia("(min-width: 1021px) and (hover: hover)").matches) item.classList.remove("open");
-    });
+    item.addEventListener("mouseleave", () => hoverable() && setMenu(item, false));
   });
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".nav-item")) $$(".nav-item.open", nav).forEach((x) => x.classList.remove("open"));
+    if (!e.target.closest(".nav-item")) closeMenus();
   });
-  $("#hamburger").addEventListener("click", () => {
-    const open = !nav.classList.contains("open");
+  function setHamburger(open) {
     nav.classList.toggle("open", open);
     $("#hamburger").setAttribute("aria-expanded", String(open));
+    $("#hamburger").classList.toggle("x", open);
     document.body.style.overflow = open ? "hidden" : "";
+  }
+  $("#hamburger").addEventListener("click", () => setHamburger(!nav.classList.contains("open")));
+  $("#mobile-search")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const q = e.target.q.value;
+    e.target.q.value = "";
+    closeMobileNav();
+    submitSearch(q);
   });
   function closeMobileNav() {
-    nav.classList.remove("open");
-    $$(".nav-item.open", nav).forEach((x) => x.classList.remove("open"));
-    document.body.style.overflow = "";
+    closeMenus();
+    setHamburger(false);
   }
 
   // ------------------------------------------------------------------ router
@@ -370,6 +428,7 @@
   });
   window.addEventListener("popstate", render);
 
+  let firstRender = true;
   async function render() {
     cleanup.forEach((fn) => {
       try {
@@ -393,13 +452,15 @@
         }
         hydrate();
         if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+        else if (!firstRender) view.focus({ preventScroll: true });
+        firstRender = false;
         return;
       }
     }
     view.innerHTML = notFound();
     track("404", path);
   }
-  const notFound = () => `<div class="wrap"><div class="empty" style="padding:100px 20px"><b>Nothing here</b>That page doesn't exist, or the inscription hasn't been indexed yet.<br><br><a class="btn btn-brand" href="/" data-link>Back to the home page</a></div></div>`;
+  const notFound = () => (setTitle("Not found"), `<div class="wrap"><div class="empty" style="padding:100px 20px"><h1 style="font-size:22px;margin:0 0 6px">Nothing here</h1>That page doesn't exist, or the inscription hasn't been indexed yet.<br><br><a class="btn btn-brand" href="/" data-link>Back to the home page</a></div></div>`);
   const setTitle = (t) => (document.title = t ? `${t} · BSTY Ordinals` : "BSTY Ordinals · Inscriptions, BRC-20 and Runes on GlobalBoost-Y");
 
   // ------------------------------------------------------------------ pages: home
@@ -426,7 +487,7 @@
           <h1><span class="grad">${esc(SITE.hero_title || "Digital artifacts on a blockchain built in 2014.")}</span></h1>
           <p class="lead">${esc(SITE.hero_subtitle || "")}</p>
           <form class="hero-search" id="hero-search" role="search">
-            <input name="q" type="search" placeholder="Inscription number, ID, address, ticker or keyword" aria-label="Search inscriptions" autocomplete="off">
+            <input name="q" type="search" placeholder="Inscription number, ID, address, ticker or keyword" aria-label="Search inscriptions" autocomplete="off" enterkeyhint="search">
             <button class="btn btn-brand">Search</button>
           </form>
           <div class="hero-ctas">
@@ -457,7 +518,7 @@
       <div class="panel">
         <div class="section-head" style="margin-bottom:8px"><div><h2 style="font-size:20px">BRC-20 tokens</h2><p>Fungible tokens written as inscriptions.</p></div><a class="btn btn-sm" href="/tokens" data-link>All tokens</a></div>
         ${tokens.length ? tokens.slice(0, 5).map((t) => `<a class="list-row" href="/token/${esc(t.tick)}" data-link style="color:inherit;text-decoration:none">
-          <span class="tick-badge"><span class="ava">${esc(t.display.slice(0, 3))}</span>${esc(t.display)}</span>
+          <span class="tick-badge"><span class="ava">${esc(L(t.tick, t.display).slice(0, 4))}</span>${esc(L(t.tick, t.display))}</span>
           <span style="flex:1;max-width:200px"><span class="progress"><i style="width:${Math.min(100, t.progress * 100).toFixed(1)}%"></i></span><small class="muted">${(t.progress * 100).toFixed(1)}% minted</small></span>
           <span class="muted" style="text-align:right">${fmt(t.holders)} holders</span></a>`).join("") : `<div class="empty">No tokens yet.</div>`}
       </div>
@@ -467,7 +528,7 @@
     </div></section>
 
     <section class="section"><div class="wrap">
-      <div class="panel" style="display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;background:radial-gradient(500px 200px at 90% 0%, rgba(167,139,250,.18), transparent 70%), var(--panel)">
+      <div class="panel runes-cta" style="display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;background:radial-gradient(500px 200px at 90% 0%, rgba(167,139,250,.18), transparent 70%), var(--panel)">
         <div><span class="badge purple">Coming to BSTY</span><h2 style="margin:10px 0 6px;font-size:24px">BSTY Runes activate at block ${fmt(625000)}</h2>
         <p class="muted" style="margin:0">Runes are a lighter way to make tokens. About ${s.runes_activation?.eta ? fmt(Math.max(0, Math.round((s.runes_activation.eta - Date.now() / 1000) / 86400))) + " days" : "a little while"} to go: ${s.runes_activation?.eta ? new Date(s.runes_activation.eta * 1000).toLocaleDateString("en-US", { dateStyle: "long" }) : ""}, estimated.</p></div>
         <a class="btn" href="/runes" data-link>Countdown and details →</a>
@@ -507,13 +568,14 @@
     }
     stage.innerHTML = items
       .map(
-        (ins, i) => `<div class="sc-card" data-i="${i}" role="group" aria-label="Inscription ${ins.number}">
+        (ins, i) => `<div class="sc-card" data-i="${i}" role="link" tabindex="${i ? -1 : 0}" aria-label="Inscription ${ins.number}, ${esc(KIND_LABEL[ins.kind] || ins.kind)}">
         <div class="media">${thumbInner(ins, { live: true })}</div>
         <div class="cap"><div><b>#${fmt(ins.number)}</b><small>${esc(KIND_LABEL[ins.kind] || ins.kind)} · block ${fmt(ins.height)}</small></div>
         ${ins.reason === "featured" ? `<span class="badge gold">Featured</span>` : ins.reason === "popular" ? `<span class="badge red">Popular</span>` : `<span class="badge">New</span>`}</div></div>`
       )
       .join("");
-    dots.innerHTML = items.map((_, i) => `<button aria-label="Show ${i + 1}" data-dot="${i}"></button>`).join("");
+    dots.innerHTML = items.map((_, i) => `<button aria-label="Show ${i + 1} of ${items.length}" data-dot="${i}" tabindex="-1"></button>`).join("");
+    $(".sc-nav", el).insertAdjacentHTML("beforeend", `<button class="sc-arrow sc-pause" data-pause aria-label="Pause the showcase" aria-pressed="false">❚❚</button>`);
     $$("img", stage).forEach((img, i) => {
       img.loading = "eager";
       if (i < 3) img.fetchPriority = "high";
@@ -536,28 +598,53 @@
         c.style.filter = ad ? `brightness(${1 - ad * 0.2})` : "none";
         c.style.pointerEvents = ad > 3 ? "none" : "auto";
         c.classList.toggle("center", d === 0);
+        c.tabIndex = d === 0 ? 0 : -1;
+        c.setAttribute("aria-hidden", String(ad > 0));
         const media = $("[data-src]", c);
         if (media && ad <= 2) {
           media.src = media.dataset.src;
           delete media.dataset.src;
         }
       });
-      $$("button", dots).forEach((b, i) => b.classList.toggle("on", i === cur));
+      $$("button", dots).forEach((b, i) => (b.classList.toggle("on", i === cur), b.toggleAttribute("aria-current", i === cur)));
     }
     const step = (k) => {
       cur = (cur + k + n) % n;
       layout();
     };
-    let timer = setInterval(() => step(1), 4200);
-    const pause = () => clearInterval(timer);
+    // Auto-advance, except for people who asked for less motion, while hovered or focused,
+    // or after the pause button.
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let stopped = reduced;
+    let timer = null;
+    const pause = () => (clearInterval(timer), (timer = null));
     const resume = () => {
-      clearInterval(timer);
-      timer = setInterval(() => step(1), 4200);
+      pause();
+      if (!stopped) timer = setInterval(() => step(1), 4200);
     };
+    const pauseBtn = $("[data-pause]", el);
+    const syncPause = () => {
+      pauseBtn.textContent = stopped ? "▶" : "❚❚";
+      pauseBtn.setAttribute("aria-label", stopped ? "Play the showcase" : "Pause the showcase");
+      pauseBtn.setAttribute("aria-pressed", String(stopped));
+    };
+    syncPause();
+    resume();
     el.addEventListener("mouseenter", pause);
     el.addEventListener("mouseleave", resume);
-    onLeave(() => clearInterval(timer));
+    el.addEventListener("focusin", pause);
+    el.addEventListener("focusout", (e) => !el.contains(e.relatedTarget) && resume());
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") (e.preventDefault(), step(e.key === "ArrowRight" ? 1 : -1), $(".sc-card.center", el)?.focus());
+      if (e.key === "Enter" && e.target.classList.contains("sc-card")) go(`/inscription/${items[cur].number}`);
+    });
+    onLeave(pause);
     el.addEventListener("click", (e) => {
+      if (e.target.closest("[data-pause]")) {
+        stopped = !stopped;
+        syncPause();
+        return stopped ? pause() : null;
+      }
       const a = e.target.closest("[data-sc]");
       if (a) return step(Number(a.dataset.sc));
       const d = e.target.closest("[data-dot]");
@@ -594,13 +681,13 @@
     const kinds = stats.kinds || {};
     const state = { kind: params.get("kind") || "", sort: params.get("sort") || "newest", q: params.get("q") || "", page: 0, items: [] };
     const all = Object.values(kinds).reduce((a, b) => a + b, 0);
-    const chip = (k, label, n) => `<button class="chip${state.kind === k ? " on" : ""}" data-kind="${k}">${label}${n != null ? `<span class="n">${fmt(n)}</span>` : ""}</button>`;
+    const chip = (k, label, n) => `<button class="chip${state.kind === k ? " on" : ""}" data-kind="${k}" aria-pressed="${state.kind === k}">${label}${n != null ? `<span class="n">${fmt(n)}</span>` : ""}</button>`;
     view.innerHTML = `<div class="wrap">
       <div class="page-head"><h1>Inscriptions</h1><p>Every digital artifact inscribed on GlobalBoost-Y, newest first. Click one for a quick look.</p></div>
       <div class="toolbar">
         <div class="chips" id="kind-chips">${chip("", "All", all)}${chip("visual", "Art & images", (kinds.image || 0) + (kinds.svg || 0) + (kinds.html || 0) + (kinds.video || 0))}${chip("image", "Images", kinds.image)}${chip("text", "Text", kinds.text)}${chip("brc20", "BRC-20", kinds.brc20)}${chip("html", "HTML", kinds.html)}${chip("video", "Video", kinds.video)}${chip("svg", "SVG", kinds.svg)}${kinds.audio ? chip("audio", "Audio", kinds.audio) : ""}${chip("pdf", "PDF", kinds.pdf)}${chip("other", "Other", kinds.other)}</div>
         <div class="right">
-          <input class="input" id="gq" type="search" placeholder="Filter by text…" value="${esc(state.q)}" style="width:180px">
+          <input class="input" id="gq" type="search" aria-label="Filter inscriptions by text" placeholder="Filter by text…" value="${esc(state.q)}" style="width:180px">
           <select id="gsort" aria-label="Sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="largest">Largest</option><option value="smallest">Smallest</option></select>
         </div>
       </div>
@@ -638,7 +725,7 @@
       const c = e.target.closest("[data-kind]");
       if (!c) return;
       state.kind = c.dataset.kind;
-      $$(".chip", $("#kind-chips")).forEach((x) => x.classList.toggle("on", x === c));
+      $$(".chip", $("#kind-chips")).forEach((x) => (x.classList.toggle("on", x === c), x.setAttribute("aria-pressed", String(x === c))));
       sync();
       load(true);
     });
@@ -674,7 +761,7 @@
     track("inscription", ins.id);
     const txid = ins.id.slice(0, 64);
     const [output] = (detail.satpoint || "").split(":").length ? [detail.satpoint.split(":").slice(0, 2).join(":")] : [""];
-    const tokenLink = ins.brc20 ? `<a href="/token/${esc(ins.brc20.tick)}" data-link>${esc(ins.brc20.tick)}</a>` : "";
+    const tokenLink = ins.brc20 ? `<a href="/token/${esc(ins.brc20.tick)}" data-link>${esc(L(ins.brc20.tick))}</a>` : "";
     const shareText = encodeURIComponent(`Inscription #${ins.number} on BSTY Ordinals`);
     const shareUrl = encodeURIComponent(`${location.origin}/inscription/${ins.number}`);
     view.innerHTML = `<div class="wrap">
@@ -779,7 +866,7 @@
       </div>
       <div class="card" style="overflow-x:auto"><table class="tok-table"><thead><tr><th>Token</th><th>Minted</th><th class="num">Supply</th><th class="num hide-sm">Mint limit</th><th class="num">Holders</th><th class="num hide-sm">Mints</th><th class="num hide-sm">Deployed</th></tr></thead><tbody>
       ${toks.sort((a, b) => b.holders - a.holders || b.mints - a.mints).map((t) => `<tr class="row" data-href="/token/${esc(t.tick)}">
-        <td><a class="tick-badge" href="/token/${esc(t.tick)}" data-link><span class="ava">${esc(t.display.slice(0, 3))}</span>${esc(t.display)}</a></td>
+        <td><a class="tick-badge" href="/token/${esc(t.tick)}" data-link><span class="ava">${esc(L(t.tick, t.display).slice(0, 4))}</span>${esc(L(t.tick, t.display))}</a>${onChainNote(t.tick)}</td>
         <td><div class="progress"><i style="width:${Math.min(100, t.progress * 100).toFixed(2)}%"></i></div><small class="muted">${(t.progress * 100).toFixed(2)}%</small></td>
         <td class="num">${fmt(t.max)}</td><td class="num hide-sm">${fmt(t.limit)}</td><td class="num">${fmt(t.holders)}</td><td class="num hide-sm">${fmt(t.mints)}</td>
         <td class="num hide-sm"><a href="/block/${t.deploy_height}" data-link>${fmt(t.deploy_height)}</a></td></tr>`).join("") || `<tr><td colspan="7"><div class="empty">No tokens yet.</div></td></tr>`}
@@ -792,22 +879,31 @@
     const cls = { deploy: "gold", mint: "", transfer: "purple", "inscribe-transfer": "purple", burn: "red", return: "green" }[e.kind] || "";
     const who = e.kind === "transfer" ? `${short(e.from, 8, 6)} → ${short(e.to, 8, 6)}` : short(e.to || e.from, 10, 8);
     return `<div class="event"><span><span class="badge ${cls}">${esc(label)}</span></span>
-      <span><a href="/token/${esc(e.tick)}" data-link><b>${esc(e.tick)}</b></a> · <a class="who" href="/inscription/${esc(e.inscription)}" data-link>${esc(who)}</a></span>
+      <span><a href="/token/${esc(e.tick)}" data-link><b>${esc(L(e.tick))}</b></a> · <a class="who" href="/inscription/${esc(e.inscription)}" data-link>${esc(who)}</a></span>
       <span class="muted"><a href="/block/${e.height}" data-link>block ${fmt(e.height)}</a></span></div>`;
   };
 
   route(/^\/token\/([^/]+)$/, async (m, params) => {
-    const tick = m[1].toLowerCase();
-    const t = await ord(`/brc20/ticker/${encodeURIComponent(tick)}`, { ttl: 30000 });
-    setTitle(`${t.display} token`);
+    let tick = m[1].toLowerCase();
+    let t;
+    try {
+      t = await ord(`/brc20/ticker/${encodeURIComponent(tick)}`, { ttl: 30000 });
+    } catch (err) {
+      // /token/bsty: find the on-chain ticker whose label matches.
+      const real = Object.entries(SITE.labels || {}).find(([, label]) => label.toLowerCase() === tick);
+      if (!real) throw err;
+      return go(`/token/${real[0]}${location.search}`, { replace: true });
+    }
+    const name = L(t.tick, t.display);
+    setTitle(`${name} token`);
     track("token", t.tick);
     const tab = params.get("tab") || "holders";
     const pct = (t.progress * 100).toFixed(2);
     const mintJson = JSON.stringify({ p: "brc-20", op: "mint", tick: t.display, amt: t.limit });
     view.innerHTML = `<div class="wrap">
       <div class="page-head">
-        <div class="crumbs"><a href="/tokens" data-link>BRC-20 tokens</a> / ${esc(t.display)}</div>
-        <div class="detail-title"><span class="tick-badge"><span class="ava" style="width:52px;height:52px;font-size:16px;border-radius:14px">${esc(t.display.slice(0, 3))}</span></span><h1>${esc(t.display)}</h1><span class="badge">BRC-20</span>${t.progress >= 1 ? `<span class="badge green">Fully minted</span>` : `<span class="badge red">Minting</span>`}</div>
+        <div class="crumbs"><a href="/tokens" data-link>BRC-20 tokens</a> / ${esc(name)}</div>
+        <div class="detail-title"><span class="tick-badge"><span class="ava" style="width:52px;height:52px;font-size:16px;border-radius:14px">${esc(name.slice(0, 4))}</span></span><h1>${esc(name)}</h1><span class="badge">BRC-20</span>${onChainNote(t.tick)}${t.progress >= 1 ? `<span class="badge green">Fully minted</span>` : `<span class="badge red">Minting</span>`}</div>
         <p>Deployed at block <a href="/block/${t.deploy_height}" data-link>${fmt(t.deploy_height)}</a> on ${date(t.deploy_timestamp)} by <a class="mono" href="/address/${esc(t.deployer)}" data-link>${short(t.deployer, 10, 8)}</a>.</p>
       </div>
       <div class="panel" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px"><b>${fmt(t.minted)} of ${fmt(t.max)} minted</b><b>${pct}%</b></div><div class="progress progress-lg"><i style="width:${Math.min(100, pct)}%"></i></div></div>
@@ -819,43 +915,85 @@
         <div class="kpi"><div class="v">${t.decimals}</div><div class="l">Decimals</div></div>
         <div class="kpi"><div class="v">${fmt(t.burned)}</div><div class="l">Burned</div></div>
       </div>
-      <div class="tabs" role="tablist">${[["holders", "Holders"], ["activity", "Activity"], ["inscriptions", "Inscriptions"], ["mint", "How to mint"]].map(([k, l]) => `<button class="tab${k === tab ? " on" : ""}" data-tab="${k}" role="tab">${l}</button>`).join("")}</div>
-      <div id="tabbody">${spinner()}</div></div>`;
+      <div class="tabs" role="tablist" aria-label="Token details">${[["holders", "Holders"], ["activity", "Activity"], ["inscriptions", "Inscriptions"], ["mint", "How to mint"]].map(([k, l]) => `<button class="tab${k === tab ? " on" : ""}" data-tab="${k}" role="tab" id="tab-${k}" aria-controls="tabbody" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${l}</button>`).join("")}</div>
+      <div id="tabbody" role="tabpanel" tabindex="0">${spinner()}</div></div>`;
+    let seq = 0;
     async function show(k) {
-      $$(".tab", view).forEach((b) => b.classList.toggle("on", b.dataset.tab === k));
+      const my = ++seq;
+      $$(".tab", view).forEach((b) => {
+        const on = b.dataset.tab === k;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", String(on));
+        b.tabIndex = on ? 0 : -1;
+      });
+      $("#tabbody").setAttribute("aria-labelledby", `tab-${k}`);
+      try {
+        await showTab(k, my);
+      } catch (_) {
+        if (my === seq) $("#tabbody").innerHTML = `<div class="empty">Couldn't load this tab. <button class="btn btn-sm" data-tab="${k}">Try again</button></div>`;
+      }
+    }
+    async function showTab(k, my) {
+      const stale = () => my !== seq;
       history.replaceState({}, "", `/token/${t.tick}${k === "holders" ? "" : "?tab=" + k}`);
       const body = $("#tabbody");
       body.innerHTML = spinner();
       if (k === "holders") {
         const hs = await ord(`/brc20/ticker/${encodeURIComponent(t.tick)}/holders`, { ttl: 30000 });
+        if (stale()) return;
         const max = Number(t.minted) || 1;
-        body.innerHTML = `<div class="card" style="overflow-x:auto"><table class="tok-table"><thead><tr><th>#</th><th>Address</th><th class="num">Balance</th><th class="num hide-sm">Transferable</th><th class="num">Share</th></tr></thead><tbody>
-          ${hs.slice(0, 500).map((h, i) => `<tr><td class="dim">${i + 1}</td><td><a class="addr" href="/address/${esc(h.owner)}" data-link>${esc(short(h.owner, 14, 10))}</a></td><td class="num">${fmt(h.total)}</td><td class="num hide-sm">${fmt(h.transferable)}</td><td class="num">${((Number(h.total) / max) * 100).toFixed(2)}%</td></tr>`).join("") || `<tr><td colspan="5"><div class="empty">No holders.</div></td></tr>`}
-          </tbody></table></div>${hs.length > 500 ? `<p class="muted">Showing the top 500 of ${fmt(hs.length)} holders.</p>` : ""}`;
+        let shown = 0;
+        const row = (h, i) => `<tr><td class="dim">${i + 1}</td><td><a class="addr" href="/address/${esc(h.owner)}" data-link>${esc(short(h.owner, 14, 10))}</a></td><td class="num">${fmt(h.total)}</td><td class="num hide-sm">${fmt(h.transferable)}</td><td class="num">${((Number(h.total) / max) * 100).toFixed(2)}%</td></tr>`;
+        body.innerHTML = `<div class="card" style="overflow-x:auto"><table class="tok-table"><thead><tr><th>#</th><th>Address</th><th class="num">Balance</th><th class="num hide-sm">Transferable</th><th class="num">Share</th></tr></thead><tbody id="holders-body">
+          ${hs.length ? "" : `<tr><td colspan="5"><div class="empty">No holders.</div></td></tr>`}
+          </tbody></table></div><div class="loadmore"><button class="btn" id="more-holders" hidden></button></div>`;
+        const more = () => {
+          const next = hs.slice(shown, shown + 50);
+          $("#holders-body").insertAdjacentHTML("beforeend", next.map((h, i) => row(h, shown + i)).join(""));
+          shown += next.length;
+          const btn = $("#more-holders");
+          btn.hidden = shown >= hs.length;
+          btn.textContent = `Show more (${fmt(hs.length - shown)} left)`;
+        };
+        $("#more-holders").addEventListener("click", more);
+        more();
       } else if (k === "activity") {
         const ev = await ord(`/brc20/events?tick=${encodeURIComponent(t.tick)}&limit=200`, { ttl: 20000 });
+        if (stale()) return;
         body.innerHTML = `<div class="panel"><div class="event-list">${ev.map(eventRow).join("") || `<div class="empty">No activity yet.</div>`}</div></div>`;
       } else if (k === "inscriptions") {
         const list = await api(`/api/inscriptions?tick=${encodeURIComponent(t.tick)}&size=96`);
-        body.innerHTML = `<p class="count">${fmt(list.total)} inscriptions mention ${esc(t.display)} (deploys, mints and transfers, valid or not).</p><div class="ins-grid" data-quick id="tok-grid">${list.items.map((i) => insCard(i)).join("")}</div>`;
+        if (stale()) return;
+        body.innerHTML = `<p class="count">${fmt(list.total)} inscriptions mention ${esc(name)}${name !== t.display ? ` (ticker <code>${esc(t.display)}</code> on chain)` : ""} (deploys, mints and transfers, valid or not).</p><div class="ins-grid" data-quick id="tok-grid">${list.items.map((i) => insCard(i)).join("")}</div>`;
         $("#tok-grid")._items = list.items;
       } else {
         body.innerHTML = `<div class="grid-2"><div class="panel prose" style="max-width:none">
-          <h3 style="margin-top:0">Mint ${esc(t.display)}</h3>
-          ${t.progress >= 1 ? `<p><b>${esc(t.display)} is fully minted.</b> New mints are no longer valid. You can still receive it from holders.</p>` : `<p>A mint is a text inscription with this exact content. Inscribe it to a BSTY taproot address you control; the tokens go to whoever receives the inscription.</p>`}
+          <h3 style="margin-top:0">Mint ${esc(name)}</h3>${name !== t.display ? `<p class="muted">On chain, ${esc(name)} is the BRC-20 ticker <code>${esc(t.display)}</code>, so mints and transfers must use <code>"tick":"${esc(t.display)}"</code>.</p>` : ""}
+          ${t.progress >= 1 ? `<p><b>${esc(name)} is fully minted.</b> New mints are no longer valid. You can still receive it from holders.</p>` : `<p>A mint is a text inscription with this exact content. Inscribe it to a BSTY taproot address you control; the tokens go to whoever receives the inscription.</p>`}
           <pre><code>${esc(mintJson)}</code></pre>
           <p><button class="btn btn-sm" data-copy='${esc(mintJson)}'>Copy mint text</button></p>
-          <ul><li>Each mint may be up to <b>${fmt(t.limit)}</b> ${esc(t.display)}.</li><li>Use content type <code>text/plain;charset=utf-8</code>.</li><li>Mints after the supply runs out are invalid; the last one is cut to what's left.</li></ul>
-        </div><div class="panel prose" style="max-width:none"><h3 style="margin-top:0">Transfer ${esc(t.display)}</h3>
+          <ul><li>Each mint may be up to <b>${fmt(t.limit)}</b> ${esc(name)}.</li><li>Use content type <code>text/plain;charset=utf-8</code>.</li><li>Mints after the supply runs out are invalid; the last one is cut to what's left.</li></ul>
+        </div><div class="panel prose" style="max-width:none"><h3 style="margin-top:0">Transfer ${esc(name)}</h3>
           <p>Transfers take two steps. First inscribe a transfer to your own address. That locks the amount. Then send that inscription to the recipient. The amount moves on its first send only.</p>
           <pre><code>${esc(JSON.stringify({ p: "brc-20", op: "transfer", tick: t.display, amt: "1000" }))}</code></pre>
           <p>Inscribing straight from this site is coming. Until then, use any tool that can inscribe on BSTY. <a href="/learn/bsty-brc-20" data-link>Full BSTY BRC-20 rules →</a></p></div></div>`;
       }
       hydrate(body);
     }
-    $(".tabs", view).addEventListener("click", (e) => {
+    const tabClick = (e) => {
       const b = e.target.closest("[data-tab]");
       if (b) show(b.dataset.tab);
+    };
+    view.addEventListener("click", tabClick);
+    onLeave(() => view.removeEventListener("click", tabClick));
+    $(".tabs", view).addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+      const tabs = $$(".tab", view);
+      const i = tabs.indexOf(document.activeElement);
+      const j = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      e.preventDefault();
+      tabs[j].focus();
+      show(tabs[j].dataset.tab);
     });
     await show(tab);
   });
@@ -910,7 +1048,7 @@
     const list = ids.length ? await api(`/api/inscriptions?ids=${ids.slice(0, 200).join(",")}&size=100`) : { items: [], total: 0 };
     view.innerHTML = `<div class="wrap"><div class="page-head"><div class="crumbs">Address</div><h1 class="addr" style="font-size:24px">${esc(addr)} ${copyBtn(addr)}</h1></div>
       <div class="kpis"><div class="kpi"><div class="v">${bsty(a.sat_balance)}</div><div class="l">Balance</div></div><div class="kpi"><div class="v">${fmt(ids.length)}</div><div class="l">Inscriptions</div></div><div class="kpi"><div class="v">${fmt(bals.length)}</div><div class="l">BRC-20 tokens</div></div><div class="kpi"><div class="v">${fmt((a.runes_balances || []).length)}</div><div class="l">Runes</div></div><div class="kpi"><div class="v">${fmt((a.outputs || []).length)}</div><div class="l">Unspent outputs</div></div></div>
-      ${bals.length ? `<section class="section"><h2 style="font-size:20px">BRC-20 balances</h2><div class="card"><table class="tok-table"><thead><tr><th>Token</th><th class="num">Available</th><th class="num">Transferable</th><th class="num">Total</th></tr></thead><tbody>${bals.map((b) => `<tr><td><a class="tick-badge" href="/token/${esc(b.tick)}" data-link><span class="ava">${esc(b.tick.slice(0, 3))}</span>${esc(b.tick)}</a></td><td class="num">${fmt(b.available)}</td><td class="num">${fmt(b.transferable)}</td><td class="num"><b>${fmt(b.total)}</b></td></tr>`).join("")}</tbody></table></div></section>` : ""}
+      ${bals.length ? `<section class="section"><h2 style="font-size:20px">BRC-20 balances</h2><div class="card"><table class="tok-table"><thead><tr><th>Token</th><th class="num">Available</th><th class="num">Transferable</th><th class="num">Total</th></tr></thead><tbody>${bals.map((b) => `<tr><td><a class="tick-badge" href="/token/${esc(b.tick)}" data-link><span class="ava">${esc(L(b.tick).slice(0, 4))}</span>${esc(L(b.tick))}</a></td><td class="num">${fmt(b.available)}</td><td class="num">${fmt(b.transferable)}</td><td class="num"><b>${fmt(b.total)}</b></td></tr>`).join("")}</tbody></table></div></section>` : ""}
       <section class="section"><h2 style="font-size:20px">Inscriptions</h2>${list.items.length ? `<div class="ins-grid" data-quick id="addr-grid">${list.items.map((i) => insCard(i)).join("")}</div>` : `<div class="empty card">This address holds no inscriptions.</div>`}</section></div>`;
     if ($("#addr-grid")) $("#addr-grid")._items = list.items;
   });
@@ -948,10 +1086,11 @@
     track("search");
     const [results, textHits] = await Promise.all([resolveSearch(q), q.length >= 2 ? api(`/api/inscriptions?q=${encodeURIComponent(q)}&size=24`).catch(() => ({ items: [], total: 0 })) : { items: [], total: 0 }]);
     view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Search</h1>
-      <form class="hero-search" id="search-form" style="margin-top:14px"><input name="q" type="search" value="${esc(q)}" placeholder="Inscription number, ID, address, ticker, block or keyword" autofocus><button class="btn btn-brand">Search</button></form></div>
+      <form class="hero-search" id="search-form" role="search" style="margin-top:14px"><input name="q" type="search" value="${esc(q)}" aria-label="Search" placeholder="Inscription number, ID, address, ticker, block or keyword"><button class="btn btn-brand">Search</button></form></div>
       ${q ? `${results.length ? `<div class="panel" style="padding:6px 20px">${results.map((r) => `<a class="list-row" href="${esc(r.href)}" data-link style="color:inherit"><span>${esc(r.label)}</span><span class="badge">${esc(r.kind)}</span></a>`).join("")}</div>` : ""}
       <section class="section"><h2 style="font-size:20px">Inscriptions containing “${esc(q)}”</h2><p class="count">${fmt(textHits.total)} found</p>${textHits.items.length ? `<div class="ins-grid" data-quick id="sr-grid">${textHits.items.map((i) => insCard(i)).join("")}</div>` : `<div class="empty card">No inscription text matches.</div>`}</section>` : `<p class="muted">Try an inscription number like <a href="/search?q=1" data-link>1</a>, a ticker like <a href="/search?q=bst" data-link>bst</a>, or a word like <a href="/search?q=globalboost" data-link>globalboost</a>.</p>`}</div>`;
     if ($("#sr-grid")) $("#sr-grid")._items = textHits.items;
+    if (!q) $("#search-form input").focus();
     $("#search-form").addEventListener("submit", (e) => {
       e.preventDefault();
       beacon({ e: "search", v: e.target.q.value });
@@ -970,9 +1109,9 @@
     const order = ["Start here", "BSTY", "Tokens", "Runes", "Inscriptions", "Ordinal theory", "Guides", "Developers", "Reference"];
     const names = Object.keys(cats).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
     view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Knowledge base</h1><p>${fmt(list.length)} articles on ordinals, inscriptions, BRC-20, Runes and BSTY. Some are adapted from the open ord handbook, and the rest are written for BSTY.</p>
-      <form class="hero-search" id="kb-form" style="margin-top:18px"><input name="q" type="search" value="${esc(q)}" placeholder="Search the knowledge base"><button class="btn btn-brand">Search</button></form></div>
+      <form class="hero-search" id="kb-form" role="search" style="margin-top:18px"><input name="q" type="search" value="${esc(q)}" aria-label="Search the knowledge base" placeholder="Search the knowledge base"><button class="btn btn-brand">Search</button></form></div>
       <div id="kb-results"></div>
-      <div class="kb-cats">${names.map((c) => `<div class="panel kb-cat"><h3>${esc(c)}</h3><p class="muted" style="margin:0 0 8px;font-size:13.5px">${cats[c].length} articles</p>${cats[c].map((a) => `<a class="art" href="/learn/${a.slug}" data-link>${esc(a.title)}<small>${esc(a.summary)}</small></a>`).join("")}</div>`).join("")}</div></div>`;
+      <div class="kb-cats">${names.map((c) => `<div class="panel kb-cat"><h2>${esc(c)}</h2><p class="muted" style="margin:0 0 8px;font-size:13.5px">${cats[c].length} articles</p>${cats[c].map((a) => `<a class="art" href="/learn/${a.slug}" data-link>${esc(a.title)}<small>${esc(a.summary)}</small></a>`).join("")}</div>`).join("")}</div></div>`;
     async function search(q) {
       if (!q) return ($("#kb-results").innerHTML = "");
       beacon({ e: "search", v: `kb:${q}` });
@@ -1054,12 +1193,12 @@ docker compose up -d</code></pre>
     setTitle("About");
     track("about");
     view.innerHTML = `<div class="wrap"><div class="page-head"><h1>About BSTY Ordinals</h1><p>BSTY Ordinals is the home of inscriptions, BRC-20 tokens and Runes on GlobalBoost-Y. "BSTY Ordinals" and "BSTY Inscriptions" mean the same thing.</p></div>
-      <div class="grid-2"><div class="panel prose" style="max-width:none"><h3 style="margin-top:0">How it works</h3>
+      <div class="grid-2"><div class="panel prose" style="max-width:none"><h2 style="margin-top:0">How it works</h2>
       <p>A BSTY node feeds every block to <b>bsty-ord</b>, a fork of ord adapted to GlobalBoost-Y. ord is the open-source indexer behind Bitcoin Ordinals. bsty-ord reads every inscription, tracks BRC-20 balances under BSTY's rules and will index Runes from block 625,000. This site reads from the indexer and adds search, a showcase and the knowledge base.</p>
       <p>Everything here can be checked on chain. Anyone can run the same indexer and get the same numbers. <a href="/learn/run-your-own-indexer" data-link>Run your own →</a></p></div>
-      <div class="panel prose" style="max-width:none" id="privacy"><h3 style="margin-top:0">Privacy</h3>
+      <div class="panel prose" style="max-width:none" id="privacy"><h2 style="margin-top:0">Privacy</h2>
       <p>We count visits to see which pages and inscriptions people find useful. We don't use cookies for this, don't store IP addresses and don't track you across sites. Each visit is counted with a code that changes every day and can't be traced back to you. We keep the pages you view, the site you came from, your browser type and your country if our host provides it. Visit data is kept for at most ${fmt(400)} days.</p>
-      <h3>Moderation</h3><p>Inscriptions are permanent and public, and this site can't remove anything from the chain. Its moderators can hide an inscription from this site, for example if it's illegal or abusive. Hidden inscriptions still exist on chain.</p></div></div></div>`;
+      <h2>Moderation</h2><p>Inscriptions are permanent and public, and this site can't remove anything from the chain. Its moderators can hide an inscription from this site, for example if it's illegal or abusive. Hidden inscriptions still exist on chain.</p></div></div></div>`;
   });
 
   // ------------------------------------------------------------------ boot
@@ -1069,7 +1208,8 @@ docker compose up -d</code></pre>
       if (SITE.banner) {
         const b = $("#banner");
         b.className = SITE.banner_level === "warning" ? "warn" : SITE.banner_level === "alert" ? "alert" : "";
-        b.innerHTML = SITE.banner_link ? `<a href="${esc(SITE.banner_link)}">${esc(SITE.banner)}</a>` : esc(SITE.banner);
+        const safe = /^(https?:\/\/|\/(?!\/))[^\s"'<>]*$/.test(SITE.banner_link || "");
+        b.innerHTML = safe ? `<a href="${esc(SITE.banner_link)}">${esc(SITE.banner)}</a>` : esc(SITE.banner);
         b.hidden = false;
       }
     } catch (_) {}

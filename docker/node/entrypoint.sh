@@ -13,7 +13,9 @@ if [ "${BOOTSTRAP:-1}" = "1" ] && [ ! -d "$DATA/blocks" ]; then
   mkdir -p "$DATA/.bootstrap"
   curl -fsSL --retry 5 -o "$DATA/.bootstrap/bootstrap.json" "$BOOT_URL/bootstrap.json"
   curl -fL --retry 5 -o "$DATA/.bootstrap/bootstrap.zip" "$BOOT_URL/GlobalBoost-bootstrap.zip"
-  want=$(jq -r .sha256 "$DATA/.bootstrap/bootstrap.json")
+  # BOOTSTRAP_SHA256, if set, pins the snapshot you expect. Otherwise the published hash
+  # is used, which catches corrupt downloads.
+  want="${BOOTSTRAP_SHA256:-$(jq -r .sha256 "$DATA/.bootstrap/bootstrap.json")}"
   echo "$want  $DATA/.bootstrap/bootstrap.zip" | sha256sum -c -
   unzip -q "$DATA/.bootstrap/bootstrap.zip" -d "$DATA"
   rm -rf "$DATA/.bootstrap"

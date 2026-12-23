@@ -42,40 +42,32 @@ Recursion has a number of interesting use-cases:
 
 ## Endpoints
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/content/&lt;INSCRIPTION_ID&gt;</b></code>
-  </summary>
+## `GET /content/<INSCRIPTION_ID>`
 
-### Description
+#### Description
 
 The content of the inscription with `<INSCRIPTION_ID>`.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
   http://0.0.0.0:80/content/6fb976ab49dcec017f1e201e84395983204ae1a7c2abf7ced0a85d692e442799i0 > skull.jpg
 ```
 
-<i>no terminal output, just file creation</i>
-</details>
+*no terminal output, just file creation*
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/block/&lt;QUERY&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/block/<QUERY>`
+
+#### Description
 
 Get hex-encoded block with height or block hash in `<QUERY>`. In the event of a
 future change to Bitcoin that changes transaction serialization in a
 backwards-incompatible fashion, such as SegWit, this endpoint is guaranteed to
 remain backwards compatible.
 
-### Example
+#### Example
 
 ```bash
 curl -s http://0.0.0.0:80/r/block/0
@@ -84,18 +76,14 @@ curl -s http://0.0.0.0:80/r/block/0
 ```json
 "0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d1dac2b7c0101000000010000000000000000000000000000000000000000000000000000000000000000ffffffff4d04ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73ffffffff0100f2052a01000000434104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac00000000"
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/blockhash</b></code>
-  </summary>
 
-### Description
+## `GET /r/blockhash`
+
+#### Description
 Latest block hash.
 
-### Example
+#### Example
 ```bash
 curl -s  \
   http://0.0.0.0:80/r/blockhash
@@ -104,19 +92,15 @@ curl -s  \
 ```json
 "00000000000000000002891b440944e0ce40b37b6ccaa138c280e9edfc319d5d"
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/blockhash/&lt;HEIGHT&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/blockhash/<HEIGHT>`
+
+#### Description
 
 Block hash at given block height as JSON string.
 
-### Example
+#### Example
 
 ```bash
 curl -s  \
@@ -126,19 +110,15 @@ curl -s  \
 ```json
 "0000000000000000000320283a032748cef8227873ff4872689bf23f1cda83a5"
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/blockheight</b></code>
-  </summary>
 
-### Description
+## `GET /r/blockheight`
+
+#### Description
 
 Latest block height.
 
-### Example
+#### Example
 
 ```bash
 curl -s  \
@@ -148,19 +128,15 @@ curl -s  \
 ```json
 866393
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/blockinfo/&lt;QUERY&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/blockinfo/<QUERY>`
+
+#### Description
 
 Block info. `<QUERY>` may be a block height or block hash.
 
-### Example (blockheight)
+#### Example (blockheight)
 
 ```bash
 curl -s \
@@ -206,7 +182,7 @@ curl -s \
 }
 ```
 
-### Example (blockhash)
+#### Example (blockhash)
 
 ```bash
 curl -s \
@@ -254,19 +230,15 @@ curl -s \
   "version": 710926336
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/blocktime</b></code>
-  </summary>
 
-### Description
+## `GET /r/blocktime`
+
+#### Description
 
 UNIX time stamp of latest block.
 
-### Example
+#### Example
 
 ```bash
 curl -s  \
@@ -276,19 +248,15 @@ curl -s  \
 ```json
 1729362253
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/children/&lt;INSCRIPTION_ID&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/children/<INSCRIPTION_ID>`
+
+#### Description
 
 The first 100 child inscription ids.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -403,19 +371,15 @@ curl -s \
   "page": 0
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/children/&lt;INSCRIPTION_ID&gt;/&lt;PAGE&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/children/<INSCRIPTION_ID>/<PAGE>`
+
+#### Description
 
 The set of 100 child inscription ids on `<PAGE>`.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -530,19 +494,15 @@ curl -s \
   "page": 9
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/children/&lt;INSCRIPTION_ID&gt;/inscriptions</b></code>
-  </summary>
 
-### Description
+## `GET /r/children/<INSCRIPTION_ID>/inscriptions`
+
+#### Description
 
 Details of first 100 child inscriptions of `INSCRIPTION_ID`.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -569,19 +529,15 @@ curl -s \
   "page": 0
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/children/&lt;INSCRIPTION_ID&gt;/inscriptions/&lt;PAGE&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/children/<INSCRIPTION_ID>/inscriptions/<PAGE>`
+
+#### Description
 
 Details of 100 child inscriptions of `INSCRIPTION_ID` paginated by `PAGE`.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -623,32 +579,24 @@ curl -s \
   "page": 9
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/undelegated-content/&lt;INSCRIPTION_ID&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/undelegated-content/<INSCRIPTION_ID>`
+
+#### Description
 
 Undelegated content of an inscription.
 
-</details>
 
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/inscription/&lt;INSCRIPTION_ID&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/inscription/<INSCRIPTION_ID>`
+
+#### Description
 
 Information about an inscription.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -675,19 +623,15 @@ curl -s \
   "address": "bc1phj8hgzeptthkur9se2jq5vex7vlyhc8ul689svxea0xsn6r43z7sekz6qh"
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/metadata/&lt;INSCRIPTION_ID&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/metadata/<INSCRIPTION_ID>`
+
+#### Description
 
 JSON string containing the hex-encoded CBOR metadata.
 
-### Example
+#### Example
 ```bash
 curl -s \
   http://0.0.0.0:80/r/metadata/b1ef66c2d1a047cbaa6260b74daac43813924378fe08ef8545da4cb79e8fcf00i0
@@ -696,19 +640,15 @@ curl -s \
 ```json
 "ac6c50484f544f475241504845526a5041524b4552204441596643414d4552416c43414e4f4e20454f532d31566446494c4d6f4b4f44414b20454b54415220313030644c454e53781a5a4549535320504c414e415220542a2038354d4d20462f312e346d5348555454455220535045454465312f31323568415045525455524563462f38664d4f44454c5318646650484f544f531903e8684c4f434154494f4e774c4f5320414e47454c45532c2043414c49464f524e49416443524557a36a415353495354414e4345826e41524941532042555244454c4c49684e4153204e495858664d414b45555087754544454e2053594d4f4e45204c415454414e5a494f6a4d494d49204d455945526e53414d414e544841204c455052456f4c4953455454452053414e54414e416e4a45535349434120564552474f4e63504f4e724d415941204e414b415241205352554f4348644841495283694a414b4920494348556c4a4f43454c594e2056454741724a4546464552534f4e2054414e475241444966504154524f4e6e434153455920524f4441524d4f52674c4943454e534563434330"
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/parents/&lt;INSCRIPTION_ID&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/parents/<INSCRIPTION_ID>`
+
+#### Description
 
 The first 100 parent inscription ids.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -724,19 +664,15 @@ curl -s \
   "page_index": 0
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/parents/&lt;INSCRIPTION_ID&gt;/&lt;PAGE&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/parents/<INSCRIPTION_ID>/<PAGE>`
+
+#### Description
 
 The set of 100 parent inscription ids on `<PAGE>`.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -750,19 +686,15 @@ curl -s \
   "page_index": 9
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/parents/&lt;INSCRIPTION_ID&gt;/inscriptions</b></code>
-  </summary>
 
-### Description
+## `GET /r/parents/<INSCRIPTION_ID>/inscriptions`
+
+#### Description
 
 Details of the first 100 parent inscriptions.
 
-### Example
+#### Example
 
 ```bash
 curl -s -H "Accept: application/json" \
@@ -811,19 +743,15 @@ curl -s -H "Accept: application/json" \
   "page": 0
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/parents/&lt;INSCRIPTION_ID&gt;/inscriptions/&lt;PAGE&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/parents/<INSCRIPTION_ID>/inscriptions/<PAGE>`
+
+#### Description
 
 Details of the set of 100 parent inscriptions on &lt;PAGE&gt;.
 
-### Example
+#### Example
 
 ```bash
 curl -s -H "Accept: application/json" \
@@ -872,19 +800,15 @@ curl -s -H "Accept: application/json" \
   "page": 1
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/sat/&lt;SAT_NUMBER&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/sat/<SAT_NUMBER>`
+
+#### Description
 
 The first 100 inscription ids on a sat. Requires index with `--index-sats` flag.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -903,19 +827,15 @@ curl -s \
   "page": 0
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/sat/&lt;SAT_NUMBER&gt;/&lt;PAGE&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/sat/<SAT_NUMBER>/<PAGE>`
+
+#### Description
 
 The set of 100 inscription ids on `<PAGE>`. Requires index with `--index-sats` flag.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -941,21 +861,17 @@ curl -s \
   "page": 1
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/sat/&lt;SAT_NUMBER&gt;/at/&lt;INDEX&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/sat/<SAT_NUMBER>/at/<INDEX>`
+
+#### Description
 
 The inscription id at `<INDEX>` of all inscriptions on a sat. `<INDEX>` may be
 a negative number to index from the back. `0` being the first and `-1` being
 the most recent for example. Requires index with `--index-sats` flag.
 
-### Example
+#### Example
 
 ```bash
 curl -s \
@@ -967,21 +883,17 @@ curl -s \
   "id": "488c32e4dfcdc0fa376c2c2af2d572a12f4d33d3245689d1a9f74167f1e14678i0"
 }
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/sat/&lt;SAT_NUMBER&gt;/at/&lt;INDEX&gt;/content</b></code>
-  </summary>
 
-### Description
+## `GET /r/sat/<SAT_NUMBER>/at/<INDEX>/content`
+
+#### Description
 
 The content of the inscription at `<INDEX>` on a sat. `<INDEX>` may be a
 negative number to index from the back. `0` being the first and `-1` being the
 most recent. Requires index with `--index-sats` flag.
 
-### Example
+#### Example
 
 Fetch the content of the most recently created inscription on sat 289488340427831.
 
@@ -994,22 +906,18 @@ curl -s \
 Hello, world!
 ```
 
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/tx/&lt;TRANSACTION_ID&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/tx/<TRANSACTION_ID>`
+
+#### Description
 
 Get hex-encoded transaction with `<TRANSACTION_ID>`. In the event of a future
 change to Bitcoin that changes transaction serialization in a
 backwards-incompatible fashion, such as SegWit, this endpoint is guaranteed to
 remain backwards compatible.
 
-### Example
+#### Example
 
 ```bash
 curl -s http://0.0.0.0:80/r/tx/60bcf821240064a9c55225c4f01711b0ebbcab39aa3fafeefe4299ab158536fa
@@ -1018,20 +926,16 @@ curl -s http://0.0.0.0:80/r/tx/60bcf821240064a9c55225c4f01711b0ebbcab39aa3fafeef
 ```json
 "0100000000010183572872dcb32bee57003d53c2b8dbb5bc5819ff6478052599911f7778d1c7bd0000000000fdffffff011027000000000000225120e41e0cba05c6ac797cf543ff9a6c619a91a53813e59146d1e32ea89747b111a603407aa50d93d6fc01265fd52d3edc93af4e009ccc1a704ce1b5cb8ede1412a5df31eba587d080b3dc903ceb9002ed9d921aad323fd44d7b4dc2a1ad2ea12d4360424d20c7a3a38df198a4fcde7d5dac5819ed19ff4d25bb893c9511f8e1f51d59326effac0063036f7264010118746578742f706c61696e3b636861727365743d7574662d3800077072696d65730a6821c1c7a3a38df198a4fcde7d5dac5819ed19ff4d25bb893c9511f8e1f51d59326eff00000000"
 ```
-</details>
 
-<details>
-  <summary>
-    <code>GET</code>
-    <code><b>/r/utxo/&lt;OUTPOINT&gt;</b></code>
-  </summary>
 
-### Description
+## `GET /r/utxo/<OUTPOINT>`
+
+#### Description
 
 Get assets held by an unspent transaction output. Zero-valued `OP_RETURN`
 outputs are not indexed and return a 404.
 
-### Examples
+#### Examples
 
 Unspent transaction output with server without any indices:
 
@@ -1077,7 +981,7 @@ curl -s \
   "value": 330
 }
 ```
-</details>
+
 
 &nbsp;
 &nbsp;

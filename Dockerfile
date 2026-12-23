@@ -10,11 +10,13 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/target/release/bsty-ord /usr/local/bin/bsty-ord
 COPY docker/indexer/entrypoint.sh /usr/local/bin/bsty-ordinals-entrypoint
+RUN useradd --system --home /data --shell /usr/sbin/nologin ord && mkdir -p /data && chown ord:ord /data
 ENV ORD_DATA_DIR=/data \
     ORD_CHAIN=mainnet \
     ORD_INDEX_RUNES=true \
     ORD_INDEX_ADDRESSES=true \
     ORD_HTTP_PORT=8080
+USER ord
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=10s --start-period=120s \

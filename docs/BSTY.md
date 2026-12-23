@@ -92,7 +92,7 @@ An inscription is a BRC-20 operation when all of these hold:
 
 ### Where BSTY differs from Bitcoin BRC-20
 
-1. **Ticker length.** Tickers are 1 to 4 bytes, compared case-insensitively. Bitcoin requires exactly 4. BSTY's first token, `bst`, has 3.
+1. **Ticker length.** Tickers are 1 to 4 bytes, compared case-insensitively. Bitcoin requires exactly 4. BSTY's first token, BSTY (on-chain ticker `bst`), has 3. The website shows `bst` as BSTY; the indexer and API use the on-chain ticker.
 2. **Supply field.** A deploy may give its maximum supply as `amt` when it has no `max`. The `bst` and `nft` deploys in 2024 were written that way. When both fields are present, `max` wins.
 
 ### Rules (same as Bitcoin BRC-20)
@@ -130,7 +130,7 @@ An inscription is a BRC-20 operation when all of these hold:
 
 | Ticker | Deployed | Max supply | Limit per mint | Mints | Minted |
 | --- | --- | --- | --- | --- | --- |
-| bst | 472,995 | 24,000,000 | 200,000 | 492 | 14,160,000 |
+| BSTY (`bst`) | 472,995 | 24,000,000 | 200,000 | 492 | 14,160,000 |
 | nft | 474,139 | 10,000 | 50 | 37 | 1,850 |
 | gm | 507,520 | 24,000,000 | the first deploy's | 0 | 0 |
 

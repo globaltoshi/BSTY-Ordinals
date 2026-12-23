@@ -239,7 +239,7 @@ select:focus, .input:focus, textarea:focus { outline: none; border-color: var(--
 .tok-table tr.row:hover td { background: var(--panel-hover); }
 .tok-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tick-badge { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; color: var(--text); }
-.tick-badge .ava { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--red), var(--blue)); text-transform: uppercase; }
+.tick-badge .ava { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 11.5px; letter-spacing: -.02em; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--red), var(--blue)); text-transform: uppercase; }
 .progress { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; min-width: 120px; }
 .progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--red), #ff6b7a 60%, var(--sky)); border-radius: 999px; }
 .progress-lg { height: 14px; }
@@ -395,4 +395,46 @@ pre.json { background: #070d18; border: 1px solid var(--border); border-radius: 
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------------------------------------------------------------- QA fixes */
+/* Grid children may shrink below their content width (long code, IDs), so pages never scroll sideways. */
+.kb-layout > *, .split > *, .detail > *, .grid-2 > *, .grid-3 > *, .hero-grid > * { min-width: 0; }
+.endpoint header code { word-break: break-all; }
+@media (max-width: 1020px) {
+  /* On small screens the article list would push the article far down; keep just the back link. */
+  .kb-side h5, .kb-side a:not(:first-child) { display: none; }
+  .kb-side { padding-bottom: 0; }
+}
+.prose, .prose p, .prose li, .prose td { overflow-wrap: anywhere; }
+.prose :not(pre) > code { word-break: break-word; }
+.card:has(> table), .panel:has(> table) { overflow-x: auto; }
+
+.mobile-search { display: none; }
+.badge { white-space: nowrap; }
+.viewer pre { width: auto; max-width: 100%; box-sizing: border-box; }
+.viewer pre.json { margin: 0 16px 16px !important; }
+.kb-cat h2 { margin: 0 0 4px; font-size: 18px; }
+.about h2, .prose h2[style] { font-size: 20px; }
+.sc-pause { font-size: 13px; }
+.hamburger span { transition: transform .2s, opacity .2s; }
+.hamburger.x span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+.hamburger.x span:nth-child(2) { opacity: 0; }
+.hamburger.x span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+@media (max-width: 1020px) {
+  .mobile-search { display: flex; gap: 8px; padding: 6px 6px 14px; }
+  .mobile-search input { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 10px 12px; font: inherit; }
+}
+@media (max-width: 640px) {
+  .sc-dots { display: none; }
+  .sc-nav { flex-wrap: wrap; }
+  .lb-meta { display: none; }
+  .hero-ctas .btn { white-space: normal; }
+}
+
+.detail-title { flex-wrap: wrap; row-gap: 8px; }
+@media (max-width: 640px) {
+  .showcase { clip-path: inset(-80px 0 -40px 0); }
+  .runes-cta { grid-template-columns: 1fr !important; }
+  .btn { white-space: normal; text-align: center; }
 }

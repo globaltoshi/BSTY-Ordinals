@@ -60,8 +60,18 @@ class FakeOrd(BaseHTTPRequestHandler):
             return self.reply(body, ct)
         if p.startswith("/brc20/tickers"):
             return self.reply([{"tick": "bst", "display": "bst", "max": "24000000", "minted": "20000", "mints": 1, "holders": 1, "progress": 0.0008, "limit": "200000", "deploy_height": 472995}])
+        if p.startswith("/brc20/ticker/bst/holders"):
+            return self.reply([{"tick": "bst", "owner": "gb1ptest", "available": "20000", "transferable": "0", "total": "20000", "available_units": "20000", "transferable_units": "0"}])
+        if p.startswith("/brc20/events"):
+            return self.reply([{"height": 473000, "inscription": IDS[2], "kind": "mint", "tick": "bst", "amount": "20000", "from": None, "to": "gb1ptest"}])
+        if p.startswith("/brc20/address/"):
+            return self.reply([{"tick": "bst", "owner": "gb1ptest", "available": "20000", "transferable": "0", "total": "20000"}])
+        if p.startswith("/address/"):
+            return self.reply({"inscriptions": IDS[:3], "outputs": [f"{TX}:0"], "runes_balances": [], "sat_balance": 546})
+        if p.startswith("/runes"):
+            return self.reply({"entries": [], "more": False})
         if p.startswith("/brc20/ticker/bst"):
-            return self.reply({"tick": "bst", "display": "bst", "max": "24000000", "minted": "20000", "mints": 1, "holders": 1})
+            return self.reply({"tick": "bst", "display": "bst", "max": "24000000", "minted": "20000", "mints": 1, "holders": 1, "limit": "200000", "decimals": 18, "burned": "0", "progress": 0.0008, "deploy_height": 472995, "deploy_timestamp": 1709248046, "deployer": "gb1ptest"})
         if p.startswith("/r/blockinfo/"):
             h = int(p.rsplit("/", 1)[1])
             return self.reply({"height": h, "timestamp": 1797866344 - (613527 - h) * 630, "hash": "00" * 32, "transaction_count": 2, "total_size": 500, "subsidy": 1250000000})
@@ -172,7 +182,8 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(self.get("/api/ord/admin/secret")[0], 404)
         status, body, resp = self.request("GET", f"/content/{IDS[4]}")
         self.assertEqual((status, body), (200, "GlobalBoost forever"))
-        self.assertIn("immutable", resp.getheader("Cache-Control"))
+        # One day, so an inscription hidden by moderators drops out of caches.
+        self.assertEqual(resp.getheader("Cache-Control"), "public, max-age=86400")
 
     def test_knowledge_base(self):
         _, arts = self.get("/api/kb")
@@ -269,12 +280,75 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(self.get("/api/kb/my-guide")[0], 404)
 
 
+class SecurityTest(SiteTest):
+    """Regression tests for the QA security review."""
+
+    def test_content_is_sandboxed(self):
+        for path in (f"/content/{IDS[3]}", f"/preview/{IDS[3]}", f"/content/{IDS[0]}"):
+            _, _, resp = self.request("GET", path)
+            csps = resp.headers.get_all("Content-Security-Policy") or []
+            self.assertTrue(any(c.startswith("sandbox allow-scripts") for c in csps), (path, csps))
+
+    def test_page_security_headers(self):
+        _, _, resp = self.request("GET", "/")
+        self.assertIn("script-src 'self'", resp.getheader("Content-Security-Policy"))
+        self.assertEqual(resp.getheader("X-Frame-Options"), "SAMEORIGIN")
+        _, _, resp = self.request("GET", "/admin")
+        self.assertEqual(resp.getheader("X-Frame-Options"), "DENY")
+        self.assertEqual(resp.getheader("Cache-Control"), "no-store")
+
+    def test_beacon_rejects_injection(self):
+        evil = [
+            {"p": "javascript:alert(1)", "k": "page"},
+            {"p": "/", "k": "inscription", "i": '"><img src=x onerror=alert(1)>'},
+            {"p": "/", "k": "<script>"},
+            {"p": "/", "k": "inscription", "i": "f" * 64 + "i0"},  # not a real inscription
+        ]
+        cookie = self.admin_cookie()
+        for body in evil:
+            self.request("POST", "/api/t", body)
+        self.request("POST", "/api/t", {"p": "/x", "k": "page", "r": "http://<img src=x onerror=alert(1)>/"})
+        _, csv = self.get("/api/admin/export.csv?days=1", headers={"Cookie": cookie})
+        for bad in ("javascript:", "onerror", "<script>", "f" * 64):
+            self.assertNotIn(bad, csv)
+
+    def test_bad_input_is_handled(self):
+        for path in ("/api/inscriptions?page=abc&size=-5", "/api/inscriptions?page=99999999999999999999", "/api/popular?days=x&limit=y", "/api/blocks?before=zz&size=9999"):
+            self.assertEqual(self.get(path)[0], 200, path)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.putrequest("POST", "/api/t")
+        conn.putheader("Content-Length", "-1")
+        conn.endheaders()
+        self.assertEqual(conn.getresponse().status, 400)
+        for path in ("/api/ord/inscription/..%2f..%2fstatus", "/r/%2e%2e/status"):
+            self.assertEqual(self.get(path)[0], 400, path)
+
+    def test_logout_ends_all_sessions(self):
+        a, b = self.admin_cookie(), self.admin_cookie()
+        self.assertEqual(self.get("/api/admin/me", headers={"Cookie": b})[0], 200)
+        self.request("POST", "/api/admin/logout", {}, {"Cookie": a, "X-Requested-With": "bsty-admin"})
+        self.assertEqual(self.get("/api/admin/me", headers={"Cookie": b})[0], 401)
+
+    def test_settings_validation(self):
+        h = {"Cookie": self.admin_cookie(), "X-Requested-With": "bsty-admin"}
+        for link in ("javascript:alert(1)", "//evil.example", "data:text/html,x"):
+            status, _, _ = self.request("POST", "/api/admin/settings", {"banner_link": link}, h)
+            self.assertEqual(status, 400, link)
+
+
 class MarkdownTest(unittest.TestCase):
     def test_escapes_html_and_unsafe_links(self):
         html, _ = markdown_lite.render('<img src=x onerror=alert(1)>\n\n[x](javascript:alert(1)) and `<b>`')
         self.assertNotIn("<img src=x", html)
         self.assertIn('href="#"', html)
         self.assertIn("<code>&lt;b&gt;</code>", html)
+
+    def test_no_attribute_breakout(self):
+        for src in ('![x" onerror="alert(1)](/a.png)', '[a" onmouseover="x](https://e.com)', 'https://x.com/a"onmouseover="alert(1)'):
+            html, _ = markdown_lite.render(src)
+            self.assertNotIn('" onerror="', html)
+            self.assertNotIn('" onmouseover="', html)
+            self.assertNotIn('"onmouseover="', html)
 
     def test_structures(self):
         html, toc = markdown_lite.render("# T\n\n## A\n\n- one\n  - two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> **Note:** hi\n\n```sh\nls\n```")

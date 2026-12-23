@@ -15,7 +15,12 @@ services:
       dockerfile: docker/node/Dockerfile
     image: ghcr.io/globaltoshi/bsty-node:latest
     restart: unless-stopped
-    env_file: .env
+    environment:
+      RPC_USER: ${RPC_USER:?set RPC_USER in .env}
+      RPC_PASSWORD: ${RPC_PASSWORD:?set RPC_PASSWORD in .env}
+      BOOTSTRAP: ${BOOTSTRAP:-1}
+      BOOTSTRAP_SHA256: ${BOOTSTRAP_SHA256:-}
+      DBCACHE: ${DBCACHE:-1000}
     volumes:
       - node-data:/data
     ports:
@@ -28,15 +33,20 @@ services:
     restart: unless-stopped
     depends_on:
       - node
-    env_file: .env
     environment:
+      ORD_INDEX_RUNES: ${ORD_INDEX_RUNES:-true}
+      ORD_INDEX_ADDRESSES: ${ORD_INDEX_ADDRESSES:-true}
+      ORD_INDEX_SATS: ${ORD_INDEX_SATS:-}
+      ORD_INDEX_TRANSACTIONS: ${ORD_INDEX_TRANSACTIONS:-}
       ORD_BITCOIN_RPC_URL: http://node:8225
       ORD_BITCOIN_RPC_USERNAME: ${RPC_USER}
       ORD_BITCOIN_RPC_PASSWORD: ${RPC_PASSWORD}
     volumes:
       - index-data:/data
     ports:
-      - "${HTTP_PORT:-8080}:8080"
+      # The indexer's own explorer has no moderation, so it only listens on this machine.
+      # Change to "8080:8080" to expose it.
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     stop_grace_period: 2m
 
   site:

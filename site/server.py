@@ -21,6 +21,7 @@ import gzip
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import mimetypes
 import os
@@ -74,7 +75,39 @@ DEFAULT_SETTINGS = {
     "banner_level": "info",
     "showcase_size": 12,
     "analytics_retention_days": 400,
+    # Display names for BRC-20 tickers. The token inscribed as "bst" is shown as BSTY.
+    "ticker_labels": {"bst": "BSTY"},
 }
+
+
+def int_param(value, default, lo, hi):
+    """Parse a query parameter as an int, clamped to [lo, hi]; bad input gives the default."""
+    try:
+        return max(lo, min(hi, int(str(value).strip())))
+    except (TypeError, ValueError):
+        return default
+
+
+ID_RE = re.compile(r"^[0-9a-f]{64}i\d+$")
+TRACK_KINDS = {
+    "home", "inscriptions", "inscription", "popular", "live", "tokens", "token", "runes", "address",
+    "blocks", "block", "search", "learn", "developers", "about", "404",
+}
+SAFE_PATH = re.compile(r"^/[A-Za-z0-9/_.~%+=&?:@!$,;-]{0,199}$")
+SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.:-]{0,80}$")
+SAFE_LINK = re.compile(r"^(https?://|/(?!/))[^\s\"'<>]*$")
+
+# Pages of this site: scripts and styles only from this origin. Inscriptions are shown in
+# sandboxed frames from /preview and /content, which carry their own CSP.
+PAGE_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; frame-src 'self'; "
+    "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+)
+# Raw inscription content is attacker-controlled. Serving it with a CSP sandbox gives it an
+# opaque origin even when opened directly, so its scripts can't read this site or use the
+# admin session. PDFs are exempt because browsers refuse to render sandboxed PDFs.
+CONTENT_SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox"
 
 
 def now() -> int:
@@ -177,6 +210,7 @@ class Ord:
     def __init__(self, base):
         self.base = base
         self.cache = {}
+        self.size = 0
         self.lock = threading.Lock()
 
     def get(self, path, ttl=10, raw=False, timeout=20):
@@ -189,10 +223,12 @@ class Ord:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             body = resp.read()
             value = (body, resp.headers.get("Content-Type", "")) if raw else json.loads(body)
-        if ttl:
+        if ttl and len(body) < 2_000_000:
             with self.lock:
-                if len(self.cache) > 5000:
+                self.size += len(body)
+                if len(self.cache) > 3000 or self.size > 64_000_000:
                     self.cache.clear()
+                    self.size = len(body)
                 self.cache[key] = (time.time() + ttl, value)
         return value
 
@@ -308,7 +344,8 @@ class Catalog:
                 self.sync_once()
                 self.status["error"] = None
             except Exception as e:  # indexer not reachable yet, etc.
-                self.status["error"] = str(e)[:200]
+                sys.stderr.write(f"catalog sync: {e!r}\n")
+                self.status["error"] = "The indexer isn't reachable." if isinstance(e, (urllib.error.URLError, OSError)) else "Sync failed; see the server log."
             self.status["running"] = False
             time.sleep(SYNC_SECONDS)
 
@@ -423,7 +460,7 @@ def analytics(db, rng):
     def totals(a, b):
         r = db.one(
             "SELECT COUNT(*) AS pageviews, COUNT(DISTINCT day||visitor) AS visitors, "
-            "COUNT(DISTINCT session) AS sessions, SUM(new_visitor) AS new_visitors "
+            "COUNT(DISTINCT session) AS sessions, COUNT(DISTINCT CASE WHEN new_visitor=1 THEN day||visitor END) AS new_visitors "
             "FROM hits WHERE ts>=? AND ts<?",
             (a, b),
         )
@@ -541,9 +578,10 @@ class App:
         self.db = DB(os.path.join(DATA_DIR, "site.db"))
         self.ord = Ord(ORD_URL)
         self.catalog = Catalog(self.db, self.ord)
-        self.key = secret_key()
+        self.key = secret_key() + hashlib.sha256(ADMIN_PASSWORD.encode()).hexdigest().encode()
         self.started = now()
         self.login_failures = {}
+        self.beacons = {}
         seed_kb(self.db)
         with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
             self.index_html = f.read()
@@ -599,11 +637,11 @@ class App:
     def list_inscriptions(self, params):
         kind = params.get("kind", "")
         sort = params.get("sort", "newest")
-        q = params.get("q", "").strip()
+        q = params.get("q", "").strip()[:100]
         tick = params.get("tick", "").lower()
         height = params.get("height")
-        page = max(0, int(params.get("page", "0") or 0))
-        size = min(100, max(1, int(params.get("size", "48") or 48)))
+        page = int_param(params.get("page"), 0, 0, 100_000)
+        size = int_param(params.get("size"), 48, 1, 100)
         where, args = [], []
         if kind == "visual":
             where.append("kind IN ('image','svg','html','video')")
@@ -619,7 +657,7 @@ class App:
             args.append(tick)
         if height:
             where.append("height=?")
-            args.append(int(height))
+            args.append(int_param(height, -1, -1, 10**9))
         if q:
             where.append("(snippet LIKE ? OR content_type LIKE ? OR id LIKE ?)")
             args += [f"%{q}%", f"%{q}%", f"{q}%"]
@@ -628,7 +666,7 @@ class App:
             "newest": "number DESC",
             "oldest": "number ASC",
             "largest": "content_length DESC",
-            "smallest": "content_length ASC",
+            "smallest": "content_length IS NULL, content_length ASC",
         }.get(sort, "number DESC")
         total = self.db.one(f"SELECT COUNT(*) AS n FROM inscriptions {clause}", args)["n"]
         rows = self.db.q(
@@ -652,7 +690,7 @@ class App:
             kind_clause = f"AND i.kind IN ({','.join('?' * len(kinds))})"
             args += list(kinds)
         rows = self.db.q(
-            "SELECT i.*, COUNT(h.item) AS views FROM hits h JOIN inscriptions i ON i.id=h.item "
+            "SELECT i.*, COUNT(DISTINCT h.day||h.visitor) AS views FROM hits h JOIN inscriptions i ON i.id=h.item "
             f"WHERE h.kind='inscription' AND h.ts>=? {kind_clause} GROUP BY h.item ORDER BY views DESC LIMIT ?",
             args + [limit * 2],
         )
@@ -704,8 +742,8 @@ class App:
 
     def blocks(self, params):
         height = (self.ord.try_get("/status", ttl=15) or {}).get("height") or 0
-        start = min(int(params.get("before", height) or height), height)
-        size = min(50, int(params.get("size", "25") or 25))
+        start = int_param(params.get("before"), height, 0, height)
+        size = int_param(params.get("size"), 25, 1, 50)
         heights = [h for h in range(start, max(-1, start - size), -1)]
         counts = {
             r["height"]: r["n"]
@@ -759,7 +797,7 @@ class App:
         return row
 
     def kb_search(self, q):
-        q = q.strip()
+        q = q.strip()[:100]
         if not q:
             return []
         like = f"%{q}%"
@@ -785,19 +823,41 @@ class App:
             "banner_link": s["banner_link"],
             "banner_level": s["banner_level"],
             "hidden": sorted(self.hidden_ids()),
+            "labels": s.get("ticker_labels") or {},
             "version": VERSION,
         }
 
     def track(self, handler, data):
         ua = handler.headers.get("User-Agent", "")
-        if not ua or BOT_UA.search(ua):
+        if not ua or BOT_UA.search(ua) or not isinstance(data, dict):
             return
-        day = today()
         ip = handler.client_ip()
+        # At most 120 beacons per address per 10 minutes, so stats can't be flooded.
+        window = now() // 600
+        key = (ip, window)
+        self.beacons[key] = self.beacons.get(key, 0) + 1
+        if len(self.beacons) > 20000:
+            self.beacons = {k: v for k, v in self.beacons.items() if k[1] == window}
+        if self.beacons[key] > 120:
+            return
+        path = str(data.get("p", "/"))
+        kind = str(data.get("k", "page"))
+        item = str(data.get("i", ""))
+        if data.get("e") != "search":
+            if not (SAFE_PATH.match(path) and kind in TRACK_KINDS and SAFE_TOKEN.match(item)):
+                return
+            if kind == "inscription" and not (ID_RE.match(item) and self.db.one("SELECT 1 AS x FROM inscriptions WHERE id=?", (item,))):
+                return
+        day = today()
         visitor = hashlib.sha256(f"{daily_salt(self.db, day)}|{ip}|{ua}".encode()).hexdigest()[:16]
         session = hashlib.sha256(f"{visitor}|{str(data.get('s', ''))[:40]}".encode()).hexdigest()[:16]
         ref = str(data.get("r") or "")
-        ref_host = urllib.parse.urlparse(ref).hostname or "" if ref.startswith("http") else ""
+        try:
+            ref_host = (urllib.parse.urlparse(ref).hostname or "") if ref.startswith("http") else ""
+        except ValueError:
+            ref_host = ""
+        if not re.match(r"^[a-z0-9.-]{1,100}$", ref_host):
+            ref_host = ""
         own = urllib.parse.urlparse(SITE_URL).hostname if SITE_URL else handler.headers.get("Host", "").split(":")[0]
         if ref_host == own:
             ref_host = ""
@@ -815,7 +875,6 @@ class App:
         )[:2].upper()
         lang = (handler.headers.get("Accept-Language", "").split(",")[0].split(";")[0] or "")[:8]
         browser, os_name, device = parse_ua(ua)
-        path = str(data.get("p", "/"))[:200]
         self.db.x(
             "INSERT INTO hits VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
@@ -823,9 +882,9 @@ class App:
                 day,
                 visitor,
                 session,
-                path,
-                str(data.get("k", "page"))[:20],
-                str(data.get("i", ""))[:80],
+                path[:200],
+                kind[:20],
+                item[:80],
                 ref_host[:100],
                 country if country not in ("XX", "T1") else "",
                 lang,
@@ -862,8 +921,9 @@ class App:
         if m:
             t = self.ord.try_get(f"/brc20/ticker/{urllib.parse.quote(m.group(1))}", ttl=60)
             if t:
-                title = f"{t['display']} BRC-20 token · {title}"
-                desc = f"{t['minted']} of {t['max']} minted by {t['mints']} mints, {t['holders']} holders."
+                name = (self.db.setting("ticker_labels") or {}).get(t["tick"], t["display"])
+                title = f"{name} BRC-20 token · {title}"
+                desc = f"{name}: {t['minted']} of {t['max']} minted by {t['mints']} mints, {t['holders']} holders."
         m = re.match(r"^/learn/([^/]+)$", path)
         if m:
             a = self.db.one("SELECT title, summary FROM kb WHERE slug=? AND deleted=0", (m.group(1),))
@@ -888,6 +948,14 @@ class App:
 # ---------------------------------------------------------------- HTTP
 
 
+PAGE_HEADERS = {
+    "Content-Security-Policy": PAGE_CSP,
+    "X-Frame-Options": "SAMEORIGIN",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+ADMIN_HEADERS = dict(PAGE_HEADERS, **{"X-Frame-Options": "DENY", "Content-Security-Policy": PAGE_CSP.replace("frame-ancestors 'self'", "frame-ancestors 'none'")})
+
 PROXY_ALLOWED = re.compile(
     r"^/(inscription|inscriptions|block|blocks|blockheight|blockhash|blocktime|status|address|output|"
     r"rune|runes|brc20|children|parents|sat|tx|r)(/|$|\?)"
@@ -896,6 +964,8 @@ PROXY_ALLOWED = re.compile(
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "BSTYOrdinals"
+    sys_version = ""
+    timeout = 20  # seconds a client may take to send its request
     app: App = None  # set at startup
 
     def log_message(self, fmt, *args):
@@ -905,12 +975,18 @@ class Handler(BaseHTTPRequestHandler):
     # ---- helpers
 
     def client_ip(self):
-        if TRUST_PROXY:
-            for h in ("CF-Connecting-IP", "X-Real-IP", "X-Forwarded-For"):
+        peer = self.client_address[0]
+        # Forwarded-for headers are only believed when the request comes from a proxy on
+        # this machine or a private network; anyone else could set them to anything.
+        if TRUST_PROXY and ipaddress.ip_address(peer.split("%")[0]).is_private:
+            for h in ("CF-Connecting-IP", "X-Real-IP"):
                 v = self.headers.get(h)
                 if v:
-                    return v.split(",")[0].strip()
-        return self.client_address[0]
+                    return v.strip()[:64]
+            v = self.headers.get("X-Forwarded-For")
+            if v:
+                return v.split(",")[-1].strip()[:64]
+        return peer
 
     def base_url(self):
         if SITE_URL:
@@ -935,6 +1011,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        if not cache and self.path.startswith("/api/admin"):
+            cache = "no-store"
         if cache:
             self.send_header("Cache-Control", cache)
         for k, v in (headers or {}).items():
@@ -944,8 +1022,11 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def json_body(self, limit=200_000):
-        n = int(self.headers.get("Content-Length", "0") or 0)
-        if n > limit:
+        try:
+            n = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            raise ValueError("bad Content-Length")
+        if n < 0 or n > limit:
             raise ValueError("body too large")
         raw = self.rfile.read(n) if n else b"{}"
         return json.loads(raw or b"{}")
@@ -953,7 +1034,10 @@ class Handler(BaseHTTPRequestHandler):
     def admin(self):
         cookie = self.headers.get("Cookie", "")
         m = re.search(r"(?:^|;\s*)bsty_admin=([^;]+)", cookie)
-        return bool(ADMIN_PASSWORD) and bool(m and verify(m.group(1), self.app.key))
+        if not (ADMIN_PASSWORD and m):
+            return False
+        payload = verify(m.group(1), self.app.key)
+        return bool(payload) and payload.get("e") == (self.app.db.setting("session_epoch") or 0)
 
     def params(self):
         return {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()}
@@ -972,18 +1056,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send(503, {"error": "The indexer is not reachable yet."})
         except BrokenPipeError:
             pass
-        except Exception as e:  # pragma: no cover
-            self.send(500, {"error": str(e)[:200]})
+        except Exception:  # pragma: no cover
+            sys.stderr.write(f"error on GET {self.path}: {sys.exc_info()[1]!r}\n")
+            self.send(500, {"error": "Something went wrong."})
 
     def do_POST(self):
         try:
             self.route_post()
-        except (ValueError, KeyError) as e:
-            self.send(400, {"error": str(e)[:200]})
+        except (ValueError, KeyError, TypeError) as e:
+            msg = str(e) if isinstance(e, ValueError) and not isinstance(e, json.JSONDecodeError) else "Bad request."
+            self.send(400, {"error": msg[:200]})
         except BrokenPipeError:
             pass
-        except Exception as e:  # pragma: no cover
-            self.send(500, {"error": str(e)[:200]})
+        except Exception:  # pragma: no cover
+            sys.stderr.write(f"error on POST {self.path}: {sys.exc_info()[1]!r}\n")
+            self.send(500, {"error": "Something went wrong."})
 
     def route_get(self):
         app = self.app
@@ -993,9 +1080,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if SPA_ROUTES.match(path):
             page = app.index_html.replace("<!--META-->", app.meta_for(path, self.base_url()))
-            return self.send(200, page, "text/html; charset=utf-8", cache="no-cache")
+            return self.send(200, page, "text/html; charset=utf-8", cache="no-cache", headers=PAGE_HEADERS)
         if path in ("/admin", "/admin/"):
-            return self.static("admin.html", cache="no-cache")
+            return self.static("admin.html", cache="no-store", headers=ADMIN_HEADERS)
         if path.startswith("/assets/"):
             return self.static(path[len("/assets/") :], cache="public, max-age=3600")
         if path == "/robots.txt":
@@ -1008,12 +1095,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True, "catalog": app.catalog.status})
 
         # Raw inscription content and recursive endpoints, straight from the indexer.
+        raw_path = self.path.split("?", 1)[0].lower()
+        if ".." in raw_path or "%2e" in raw_path or "%2f" in raw_path or "%5c" in raw_path or "\\" in raw_path:
+            return self.send(400, {"error": "bad path"})
         m = re.match(r"^/(content|preview)/([0-9a-f]{64}i\d+)$", path)
         if m:
             if m.group(2) in app.hidden_ids():
                 return self.send(451, "Hidden by the site's moderators.", "text/plain")
-            return self.passthrough(path, cache="public, max-age=31536000, immutable")
+            # A day, not forever: moderators can hide an inscription and caches should catch up.
+            return self.passthrough(path, cache="public, max-age=86400")
         if path.startswith("/r/"):
+            hidden = app.hidden_ids()
+            if any(h in path for h in hidden):
+                return self.send(451, "Hidden by the site's moderators.", "text/plain")
             return self.passthrough(path + (f"?{url.query}" if url.query else ""), cache="public, max-age=60")
 
         if path.startswith("/api/ord/"):
@@ -1048,8 +1142,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/showcase":
             return self.send(200, {"items": app.showcase(), "daily": app.inscription_of_the_day()}, cache="public, max-age=30")
         if path == "/api/popular":
-            days = int(p.get("days", "30"))
-            return self.send(200, {"items": app.popular(days=days, limit=int(p.get("limit", "24")))})
+            days = int_param(p.get("days"), 30, 1, 3650)
+            return self.send(200, {"items": app.popular(days=days, limit=int_param(p.get("limit"), 24, 1, 100))})
         if path == "/api/kb":
             return self.send(200, app.kb_list(), cache="public, max-age=60")
         if path == "/api/kb/search":
@@ -1061,7 +1155,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/admin/"):
             if not self.admin():
-                return self.send(401, {"error": "login required", "enabled": bool(ADMIN_PASSWORD)})
+                return self.send(401, {"error": "login required", "enabled": bool(ADMIN_PASSWORD)}, cache="no-store")
             return self.admin_get(path, p)
 
         if path.startswith("/api/"):
@@ -1069,7 +1163,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/assets") or "." in path.rsplit("/", 1)[-1]:
             return self.send(404, "Not found", "text/plain")
         page = app.index_html.replace("<!--META-->", app.meta_for("/", self.base_url()))
-        return self.send(404, page, "text/html; charset=utf-8")
+        return self.send(404, page, "text/html; charset=utf-8", headers=PAGE_HEADERS)
 
     def route_post(self):
         app = self.app
@@ -1080,6 +1174,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/login":
             return self.login()
         if path == "/api/admin/logout":
+            # Signing out ends every admin session, on every device.
+            if self.admin() and self.headers.get("X-Requested-With") == "bsty-admin":
+                epoch = (app.db.setting("session_epoch") or 0) + 1
+                app.db.x("INSERT OR REPLACE INTO settings VALUES (?,?)", ("session_epoch", json.dumps(epoch)))
+                app.db.audit("logout", self.client_ip())
             return self.send(200, {"ok": True}, headers={"Set-Cookie": "bsty_admin=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
         if path.startswith("/api/admin/"):
             if not self.admin():
@@ -1091,7 +1190,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- responders
 
-    def static(self, rel, cache=None):
+    def static(self, rel, cache=None, headers=None):
         full = os.path.normpath(os.path.join(STATIC, rel))
         if not full.startswith(STATIC + os.sep) or not os.path.isfile(full):
             return self.send(404, "Not found", "text/plain")
@@ -1099,7 +1198,7 @@ class Handler(BaseHTTPRequestHandler):
         if ctype.startswith("text/") or ctype in ("application/javascript",):
             ctype += "; charset=utf-8"
         with open(full, "rb") as f:
-            return self.send(200, f.read(), ctype, cache=cache)
+            return self.send(200, f.read(), ctype, cache=cache, headers=headers)
 
     def passthrough(self, sub, cache):
         req = urllib.request.Request(ORD_URL + sub)
@@ -1107,11 +1206,14 @@ class Handler(BaseHTTPRequestHandler):
             with urllib.request.urlopen(req, timeout=30) as resp:
                 body = resp.read()
                 headers = {}
-                for h in ("Content-Security-Policy", "Content-Encoding"):
+                for h in ("Content-Security-Policy", "Content-Encoding", "Access-Control-Allow-Origin"):
                     if resp.headers.get(h):
                         headers[h] = resp.headers.get(h)
+                ctype = resp.headers.get("Content-Type", "application/octet-stream")
                 self.send_response(200)
-                self.send_header("Content-Type", resp.headers.get("Content-Type", "application/octet-stream"))
+                self.send_header("Content-Type", ctype)
+                if not ctype.lower().startswith("application/pdf"):
+                    self.send_header("Content-Security-Policy", CONTENT_SANDBOX)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", cache)
                 self.send_header("X-Content-Type-Options", "nosniff")
@@ -1165,17 +1267,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "Admin is turned off. Set ADMIN_PASSWORD to turn it on."})
         ip = self.client_ip()
         fails = [t for t in app.login_failures.get(ip, []) if t > now() - 900]
-        if len(fails) >= 8:
+        total = sum(1 for v in app.login_failures.values() for t in v if t > now() - 900)
+        if len(fails) >= 8 or total >= 40:
             return self.send(429, {"error": "Too many attempts. Try again in 15 minutes."})
         data = self.json_body(2000)
         if not hmac.compare_digest(str(data.get("password", "")).encode(), ADMIN_PASSWORD.encode()):
             fails.append(now())
             app.login_failures[ip] = fails
+            if len(app.login_failures) > 5000:
+                app.login_failures = {k: v for k, v in app.login_failures.items() if v and v[-1] > now() - 900}
             time.sleep(0.5)
             return self.send(401, {"error": "Wrong password."})
         app.login_failures.pop(ip, None)
         app.db.audit("login", ip)
-        token = sign({"exp": now() + 12 * 3600, "n": secrets.token_hex(4)}, app.key)
+        token = sign({"exp": now() + 12 * 3600, "n": secrets.token_hex(4), "e": app.db.setting("session_epoch") or 0}, app.key)
         secure = "; Secure" if self.base_url().startswith("https") else ""
         return self.send(
             200,
@@ -1216,11 +1321,12 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
         if path == "/api/admin/export.csv":
-            days = int(p.get("days", "30"))
+            days = int_param(p.get("days"), 30, 1, 3650)
             rows = db.q("SELECT ts, path, kind, item, referrer, country, lang, browser, os, device, new_visitor FROM hits WHERE ts>=? ORDER BY ts", (now() - days * 86400,))
             lines = ["time,path,kind,item,referrer,country,language,browser,os,device,new_visitor"]
             for r in rows:
                 vals = [dt.datetime.fromtimestamp(r["ts"], dt.timezone.utc).isoformat()] + [str(r[k] if r[k] is not None else "") for k in list(r)[1:]]
+                vals = [("'" + v) if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v for v in vals]
                 lines.append(",".join('"' + v.replace('"', '""') + '"' for v in vals))
             return self.send(200, "\n".join(lines) + "\n", "text/csv", headers={"Content-Disposition": f'attachment; filename="bsty-ordinals-visits-{today()}.csv"'})
         return self.send(404, {"error": "not found"})
@@ -1260,8 +1366,27 @@ class Handler(BaseHTTPRequestHandler):
             db.audit("unhide", data["id"])
             return self.send(200, {"ok": True})
         if path == "/api/admin/settings":
+            link = str(data.get("banner_link", "") or "")
+            if link and not SAFE_LINK.match(link):
+                raise ValueError("The banner link must start with https://, http:// or /.")
+            if "banner_level" in data and data["banner_level"] not in ("info", "warning", "alert"):
+                raise ValueError("Unknown banner style.")
+            if "showcase_size" in data:
+                data["showcase_size"] = int_param(data["showcase_size"], 12, 3, 40)
+            if "analytics_retention_days" in data:
+                data["analytics_retention_days"] = int_param(data["analytics_retention_days"], 400, 7, 3650)
+            if "ticker_labels" in data:
+                labels = data["ticker_labels"]
+                if not isinstance(labels, dict) or len(labels) > 50 or not all(
+                    isinstance(k, str) and isinstance(v, str) and re.match(r"^[a-z0-9]{1,4}$", k) and re.match(r"^[A-Za-z0-9 ._-]{1,16}$", v)
+                    for k, v in labels.items()
+                ):
+                    raise ValueError("Ticker labels look like bst=BSTY: a 1-4 character ticker and a short name.")
+                db.x("INSERT OR REPLACE INTO settings VALUES (?,?)", ("ticker_labels", json.dumps(labels)))
             for k, v in data.items():
-                if k in DEFAULT_SETTINGS:
+                if k in DEFAULT_SETTINGS and isinstance(v, (str, int, float)):
+                    if isinstance(v, str):
+                        v = v[:500]
                     db.x("INSERT OR REPLACE INTO settings VALUES (?,?)", (k, json.dumps(v)))
             db.audit("settings", ",".join(data))
             return self.send(200, db.settings())

@@ -73,15 +73,15 @@ check() { # label got want
   echo "## BSTY Ordinals mainnet verification (snapshot block $tip)"
   echo '```'
   check "indexed height" "$(get /blockheight)" "$tip"
-  check "bst deploy height" "$(jq -r '.[] | select(.tick=="bst") | .deploy_height' tickers.json)" 472995
-  check "bst mints" "$(jq -r '.[] | select(.tick=="bst") | .mints' tickers.json)" 492
-  check "bst minted" "$(jq -r '.[] | select(.tick=="bst") | .minted' tickers.json)" 14160000
-  check "bst max" "$(jq -r '.[] | select(.tick=="bst") | .max' tickers.json)" 24000000
+  check "BSTY (bst) deploy height" "$(jq -r '.[] | select(.tick=="bst") | .deploy_height' tickers.json)" 472995
+  check "BSTY (bst) mints" "$(jq -r '.[] | select(.tick=="bst") | .mints' tickers.json)" 492
+  check "BSTY (bst) minted" "$(jq -r '.[] | select(.tick=="bst") | .minted' tickers.json)" 14160000
+  check "BSTY (bst) max" "$(jq -r '.[] | select(.tick=="bst") | .max' tickers.json)" 24000000
   check "nft mints" "$(jq -r '.[] | select(.tick=="nft") | .mints' tickers.json)" 37
   check "nft minted" "$(jq -r '.[] | select(.tick=="nft") | .minted' tickers.json)" 1850
   check "gm deployed" "$(jq -r '[.[] | select(.tick=="gm")] | length' tickers.json)" 1
   check "test not deployed" "$(jq -r '[.[] | select(.tick=="test")] | length' tickers.json)" 0
-  echo "bst holders: $(jq length bst-holders.json)"
+  echo "BSTY (bst) holders: $(jq length bst-holders.json)"
   echo "inscriptions: $(jq -r '.inscriptions // empty' status.json) (envelopes found by scanning the chain: 11298)"
   echo "runes: $(jq -r '.runes // empty' status.json)"
   echo '```'

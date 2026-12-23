@@ -75,3 +75,9 @@ textarea.md { min-height: 520px; font-family: var(--mono); font-size: 13.5px; li
   .a-grid, .a-grid-3, .form-grid { grid-template-columns: 1fr; }
   .admin-main { padding: 20px 16px 50px; }
 }
+
+@media (max-width: 860px) {
+  .admin-side nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
+  .admin-side nav a { white-space: nowrap; }
+  .admin-side { gap: 8px; padding: 12px; }
+}

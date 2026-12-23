@@ -35,9 +35,10 @@ def _inline(text):
         return f"\x00{len(codes) - 1}\x00"
 
     text = re.sub(r"`([^`]+)`", keep_code, text)
-    text = html.escape(text, quote=False)
+    # Escape quotes too: link text, image alt and auto-links all end up inside attributes.
+    text = html.escape(text, quote=True)
     text = re.sub(
-        r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)",
+        r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;.*?&quot;)?\)",
         lambda m: f'<img src="{_safe_url(html.unescape(m.group(2)))}" alt="{m.group(1)}" loading="lazy">',
         text,
     )
@@ -48,8 +49,8 @@ def _inline(text):
         attrs = ' target="_blank" rel="noopener"' if external else ""
         return f'<a href="{_safe_url(href)}"{attrs}>{m.group(1)}</a>'
 
-    text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, text)
-    text = re.sub(r"(?<![\"'=/])\b(https?://[^\s<]+[^\s<.,:;)])", r'<a href="\1" target="_blank" rel="noopener">\1</a>', text)
+    text = re.sub(r"\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)", link, text)
+    text = re.sub(r"(?<![\"'=/;])\b(https?://[^\s<&]+[^\s<&.,:;)])", r'<a href="\1" target="_blank" rel="noopener">\1</a>', text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", text)
     text = re.sub(r"__([^_]+)__", r"<strong>\1</strong>", text)
     text = re.sub(r"(?<![\w*])\*([^*\n]+)\*(?!\w)", r"<em>\1</em>", text)
@@ -148,7 +149,7 @@ def render(md):
             text = _inline(h.group(2))
             anchor = _slug(h.group(2), used)
             if level in (2, 3):
-                toc.append({"level": level, "text": re.sub(r"<[^>]+>", "", text), "id": anchor})
+                toc.append({"level": level, "text": html.unescape(re.sub(r"<[^>]+>", "", text)), "id": anchor})
             out.append(f'<h{level} id="{anchor}">{text}</h{level}>')
             i += 1
             continue
