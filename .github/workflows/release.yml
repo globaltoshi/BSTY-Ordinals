@@ -69,7 +69,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: bsty-ordinals-*.*
+          path: |
+            bsty-ordinals-*.tar.gz
+            bsty-ordinals-*.zip
+          if-no-files-found: error
 
   deploy-bundle:
     needs: version
@@ -131,7 +134,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd dist && sha256sum * > SHA256SUMS.txt && cd ..
+          find dist -mindepth 1 -type d -exec rm -rf {} +
+          (cd dist && sha256sum -- * > SHA256SUMS.txt)
+          ls -la dist
           notes="docs/release-notes/${{ needs.version.outputs.tag }}.md"
           [ -f "$notes" ] || notes=/dev/null
           gh release create "${{ needs.version.outputs.tag }}" dist/* \
