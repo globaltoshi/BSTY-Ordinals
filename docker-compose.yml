@@ -21,6 +21,7 @@ services:
       BOOTSTRAP: ${BOOTSTRAP:-1}
       BOOTSTRAP_SHA256: ${BOOTSTRAP_SHA256:-}
       DBCACHE: ${DBCACHE:-1000}
+      NODE_WALLET: ${NODE_WALLET:-0}
     volumes:
       - node-data:/data
     ports:

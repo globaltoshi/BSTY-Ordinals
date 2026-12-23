@@ -22,7 +22,10 @@ if [ "${BOOTSTRAP:-1}" = "1" ] && [ ! -d "$DATA/blocks" ]; then
   echo "Bootstrap loaded."
 fi
 
+# Wallets stay off unless NODE_WALLET=1 (used only for testing the inscription wallet).
+if [ "${NODE_WALLET:-0}" = 1 ]; then WALLET_OFF=0; echo "Node wallet enabled (NODE_WALLET=1)."; else WALLET_OFF=1; fi
+
 exec globalboostd -datadir="$DATA" -printtoconsole=1 -server=1 -txindex=1 \
   -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
   -rpcbind=0.0.0.0 -rpcallowip=10.0.0.0/8 -rpcallowip=172.16.0.0/12 -rpcallowip=192.168.0.0/16 \
-  -rpcport=8225 -port=8226 -disablewallet=1 -dbcache="${DBCACHE:-1000}" ${NODE_ARGS:-}
+  -rpcport=8225 -port=8226 -disablewallet="$WALLET_OFF" -dbcache="${DBCACHE:-1000}" ${NODE_ARGS:-}
