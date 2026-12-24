@@ -148,4 +148,31 @@ mine 1
 AFTER=$(wallet inscriptions | jq length)
 [ "$BEFORE" = "$AFTER" ] || fail "an inscription was spent as fees ($BEFORE -> $AFTER)"
 
-printf '\nPASS: regtest end-to-end (inscribe, BRC-20 deploy and mint, send, coin control)\n'
+step "light-wallet API (site server) against the real node"
+SITE_PORT=18090
+ORD_URL="$ORD_URL" NODE_RPC_URL="http://127.0.0.1:$RPC_PORT" RPC_USER="$USER" RPC_PASSWORD="$PASS" \
+  WALLET_API_START=1 SITE_PORT=$SITE_PORT DATA_DIR="$WORK/site" SYNC_SECONDS=5 \
+  python3 "$(dirname "$0")/../site/server.py" > "$WORK/site.log" 2>&1 &
+SITE_PID=$!
+WAPI="http://127.0.0.1:$SITE_PORT/api/wallet"
+TIP=$(rpc getblockcount)
+for _ in $(seq 1 120); do
+  [ "$(curl -fsS "$WAPI/info" 2>/dev/null | jq -r .indexed)" = "$TIP" ] && break; sleep 1
+done
+curl -fsS "$WAPI/info" | tee "$WORK/winfo.json" | jq -c '{tip, historyFrom, indexed, fees}'
+jq -e --argjson t "$TIP" '.indexed == $t' "$WORK/winfo.json" >/dev/null || { tail -20 "$WORK/site.log"; fail "wallet API did not index to the tip"; }
+curl -fsS -X POST -H 'content-type: application/json' --data "{\"addresses\":[\"$ADDR\",\"$DEST\"]}" "$WAPI/utxos" > "$WORK/wutxos.json"
+jq -c '[.utxos[] | {value, inscriptions: (.inscriptions|length), confirmations}]' "$WORK/wutxos.json"
+jq -e '[.utxos[] | select(.inscriptions != null and (.inscriptions|length) > 0)] | length >= 1' "$WORK/wutxos.json" >/dev/null \
+  || fail "wallet API did not flag the inscription output at $DEST"
+curl -fsS -X POST -H 'content-type: application/json' --data "{\"addresses\":[\"$ADDR\",\"$DEST\"]}" "$WAPI/history" > "$WORK/whist.json"
+jq -e '.txs | length >= 3' "$WORK/whist.json" >/dev/null || fail "wallet API history is too short"
+jq -c '.txs[:4][] | {txid: .txid[0:12], delta, confirmations}' "$WORK/whist.json"
+RAW=$(curl -s --user "$USER:$PASS" -H 'content-type: application/json' \
+  --data "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"createrawtransaction\",\"params\":[[],[{\"$DEST\":0.001}]]}" \
+  "http://127.0.0.1:$RPC_PORT/" | jq -r .result)
+curl -s -X POST -H 'content-type: application/json' --data "{\"hex\":\"$RAW\"}" "$WAPI/broadcast" | tee "$WORK/wbc.json"; echo
+jq -e '.error | test("rejected")' "$WORK/wbc.json" >/dev/null || fail "an unsigned transaction was not rejected"
+kill "$SITE_PID" 2>/dev/null || true
+
+printf '\nPASS: regtest end-to-end (inscribe, BRC-20 deploy and mint, send, coin control, light-wallet API)\n'

@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import markdown_lite  # noqa: E402
+import walletapi  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -578,6 +579,7 @@ class App:
         self.db = DB(os.path.join(DATA_DIR, "site.db"))
         self.ord = Ord(ORD_URL)
         self.catalog = Catalog(self.db, self.ord)
+        self.wallet = walletapi.WalletApi(DATA_DIR, self.ord)
         self.key = secret_key() + hashlib.sha256(ADMIN_PASSWORD.encode()).hexdigest().encode()
         self.started = now()
         self.login_failures = {}
@@ -1072,12 +1074,19 @@ class Handler(BaseHTTPRequestHandler):
             sys.stderr.write(f"error on POST {self.path}: {sys.exc_info()[1]!r}\n")
             self.send(500, {"error": "Something went wrong."})
 
+    def do_OPTIONS(self):
+        path = urllib.parse.urlparse(self.path).path
+        if not self.app.wallet.handle(self, "OPTIONS", path):
+            self.send(405, {"error": "method not allowed"})
+
     def route_get(self):
         app = self.app
         url = urllib.parse.urlparse(self.path)
         path = url.path
         p = self.params()
 
+        if app.wallet.handle(self, "GET", path):
+            return
         if SPA_ROUTES.match(path):
             page = app.index_html.replace("<!--META-->", app.meta_for(path, self.base_url()))
             return self.send(200, page, "text/html; charset=utf-8", cache="no-cache", headers=PAGE_HEADERS)
@@ -1168,6 +1177,8 @@ class Handler(BaseHTTPRequestHandler):
     def route_post(self):
         app = self.app
         path = urllib.parse.urlparse(self.path).path
+        if app.wallet.handle(self, "POST", path):
+            return
         if path == "/api/t":
             app.track(self, self.json_body(4000))
             return self.send(204, b"", "text/plain")
@@ -1420,6 +1431,8 @@ def main():
     app = App()
     Handler.app = app
     threading.Thread(target=app.catalog.run, daemon=True).start()
+    if walletapi.RPC_USER and walletapi.RPC_PASSWORD:
+        threading.Thread(target=app.wallet.run, daemon=True).start()
 
     def housekeeping():
         while True:

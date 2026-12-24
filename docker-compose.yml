@@ -60,6 +60,11 @@ services:
       - indexer
     environment:
       ORD_URL: http://indexer:8080
+      # light-wallet API for the Android wallet (reads the node, relays signed transactions)
+      NODE_RPC_URL: http://node:8225
+      RPC_USER: ${RPC_USER}
+      RPC_PASSWORD: ${RPC_PASSWORD}
+      WALLET_API_START: ${WALLET_API_START:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SITE_URL: ${SITE_URL:-}
       TRUST_PROXY: ${TRUST_PROXY:-}
