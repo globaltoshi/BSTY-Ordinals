@@ -154,7 +154,7 @@ class WalletApiTest(unittest.TestCase):
             os.environ,
             ORD_URL=f"http://127.0.0.1:{cls.ord.server_address[1]}",
             NODE_RPC_URL=f"http://127.0.0.1:{cls.node.server_address[1]}",
-            RPC_USER="user", RPC_PASSWORD="pass", WALLET_API_START="98",
+            RPC_USER="user", RPC_PASSWORD="pass", WALLET_API_START="98", WALLET_API_RATE="120",
             SITE_PORT=str(cls.port), DATA_DIR=cls.data, SYNC_SECONDS="1",
         )
         cls.proc = subprocess.Popen([sys.executable, os.path.join(SITE, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

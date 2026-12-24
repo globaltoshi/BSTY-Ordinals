@@ -19,6 +19,7 @@ Environment:
   NODE_RPC_URL       GlobalBoost Core RPC (default http://127.0.0.1:8225)
   RPC_USER / RPC_PASSWORD
   WALLET_API_START   first block height to index history from (default: tip at first start)
+  WALLET_API_RATE    requests per IP per minute (default 600)
 """
 
 import base64
@@ -36,6 +37,8 @@ NODE_RPC_URL = os.environ.get("NODE_RPC_URL", "http://127.0.0.1:8225").rstrip("/
 RPC_USER = os.environ.get("RPC_USER", "")
 RPC_PASSWORD = os.environ.get("RPC_PASSWORD", "")
 START = os.environ.get("WALLET_API_START", "")
+# Requests per IP per minute (broadcasts count 5). Phones on one mobile network can share an IP.
+RATE = int(os.environ.get("WALLET_API_RATE", "600") or 600)
 
 MAX_ADDRESSES = 200
 MAX_TX_HEX = 2 * 400_000 + 2_000  # largest standard transaction
@@ -226,7 +229,8 @@ class WalletApi:
 
     # ------------------------------------------------------------ requests
 
-    def limited(self, ip, cost=1, per_min=120):
+    def limited(self, ip, cost=1, per_min=None):
+        per_min = per_min or RATE
         now = time.time()
         window = [t for t in self.rate.get(ip, []) if now - t < 60]
         if len(window) + cost > per_min:
