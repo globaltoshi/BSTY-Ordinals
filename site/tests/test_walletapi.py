@@ -219,6 +219,7 @@ class WalletApiTest(unittest.TestCase):
         self.assertEqual(txs[2]["delta"], 200_000_000)
         self.assertEqual(txs[2]["time"], 1798000630)
         self.assertEqual(out["historyFrom"], 98)
+        self.assertEqual(txs[1]["addresses"], [A])
 
     def test_broadcast(self):
         st, out = self.request("POST", "/api/wallet/broadcast", {"hex": "0200aa"})

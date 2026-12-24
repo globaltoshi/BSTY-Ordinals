@@ -328,17 +328,20 @@ class WalletApi:
         marks = ",".join("?" * len(addrs))
         with self.lock:
             rows = self.db.execute(
-                f"SELECT h.txid, h.height, SUM(h.delta), b.time FROM hist h LEFT JOIN blocks b ON b.height = h.height "
+                f"SELECT h.txid, h.height, SUM(h.delta), b.time, GROUP_CONCAT(h.address) FROM hist h LEFT JOIN blocks b ON b.height = h.height "
                 f"WHERE h.address IN ({marks}) GROUP BY h.txid, h.height ORDER BY h.height DESC LIMIT ?",
                 (*addrs, limit)).fetchall()
         tip = rpc("getblockcount")
-        txs = [{"txid": t, "height": h, "confirmations": tip - h + 1, "delta": d, "time": tm} for t, h, d, tm in rows]
+        txs = [{"txid": t, "height": h, "confirmations": tip - h + 1, "delta": d, "time": tm, "addresses": sorted(set(a.split(",")))}
+               for t, h, d, tm, a in rows]
         pool = self.mempool_view()["deltas"]
-        pending = {}
+        pending, touched = {}, {}
         for a in addrs:
             for txid, d in pool.get(a, {}).items():
                 pending[txid] = pending.get(txid, 0) + d
-        txs = [{"txid": t, "height": None, "confirmations": 0, "delta": d, "time": int(time.time())} for t, d in pending.items()] + txs
+                touched.setdefault(txid, set()).add(a)
+        txs = [{"txid": t, "height": None, "confirmations": 0, "delta": d, "time": int(time.time()), "addresses": sorted(touched[t])}
+               for t, d in pending.items()] + txs
         return {"txs": txs[:limit], "historyFrom": self.start_height()}
 
     def broadcast(self, body):
