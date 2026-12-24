@@ -1,7 +1,7 @@
 [package]
 name = "ord"
 description = "BSTY Ordinals: inscriptions, BRC-20 and Runes indexer and explorer for GlobalBoost-Y (fork of ord)"
-version = "0.3.0"
+version = "0.3.1"
 autotests = false
 autobins = false
 
