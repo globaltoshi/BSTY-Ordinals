@@ -32,6 +32,8 @@ impl WalletConstructor {
 
     Self {
       ord_client: reqwest::blocking::ClientBuilder::new()
+        // Cloudflare and other proxies reject requests without a User-Agent.
+        .user_agent(concat!("bsty-ord/", env!("CARGO_PKG_VERSION")))
         .timeout(None)
         .default_headers(headers.clone())
         .build()?,
@@ -100,9 +102,18 @@ impl WalletConstructor {
 
     if !self.no_sync {
       for i in 0.. {
-        let ord_block_count = self.get("/blockcount")?.text()?.parse::<u64>().expect(
-          "wallet failed to retrieve block count from server. Make sure `ord server` is running.",
-        );
+        let response = self.get("/blockcount")?;
+        let status = response.status();
+        let body = response.text()?;
+        let ord_block_count = body.trim().parse::<u64>().map_err(|_| {
+          let snippet: String = body.trim().chars().take(120).collect();
+          anyhow!(
+            "the inscriptions server at {} did not return a block count (HTTP {status}{}). \
+             Check that it is reachable and passes JSON requests through.",
+            self.rpc_url,
+            if snippet.is_empty() { String::new() } else { format!(": {snippet}") },
+          )
+        })?;
 
         if ord_block_count >= bitcoin_block_count {
           break;
