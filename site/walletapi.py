@@ -348,10 +348,16 @@ class WalletApi:
         hexs = body.get("hex")
         if not isinstance(hexs, str) or not re.fullmatch(r"[0-9a-fA-F]+", hexs or "") or len(hexs) > MAX_TX_HEX:
             raise ValueError("send the signed transaction as hex")
-        check = rpc("testmempoolaccept", [hexs])[0]
+        try:
+            check = rpc("testmempoolaccept", [hexs])[0]
+        except RpcError as e:  # e.g. the node can't decode it
+            return 422, {"error": f"rejected: {e}"[:300]}
         if not check.get("allowed"):
             return 422, {"error": "rejected: " + str(check.get("reject-reason", "unknown")), "txid": check.get("txid")}
-        txid = rpc("sendrawtransaction", hexs)
+        try:
+            txid = rpc("sendrawtransaction", hexs)
+        except RpcError as e:
+            return 422, {"error": f"rejected: {e}"[:300]}
         self.mempool = (0, {})
         return 200, {"txid": txid}
 
