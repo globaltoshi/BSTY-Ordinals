@@ -3,6 +3,8 @@
 #
 #   curl -fsSLO https://raw.githubusercontent.com/globaltoshi/BSTY-Ordinals/main/scripts/install-ubuntu.sh
 #   sudo bash install-ubuntu.sh ordinals.example.com      # with a domain (HTTPS via Caddy)
+#   sudo bash install-ubuntu.sh ordinals.example.com ord-api.example.com
+#                                                         # plus the read-only API for wallets
 #   sudo bash install-ubuntu.sh                           # without a domain (http://SERVER-IP)
 #
 # What it does: updates the system, opens the firewall (SSH, 80, 443, 8226), installs
@@ -12,6 +14,7 @@
 set -euo pipefail
 
 DOMAIN="${1:-}"
+API_DOMAIN="${2:-}"
 REPO="globaltoshi/BSTY-Ordinals"
 DIR="/opt/bsty-ordinals"
 SECRETS="/root/bsty-ordinals-admin.txt"
@@ -22,6 +25,9 @@ die() { printf '\n\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "Run with sudo: sudo bash $0 ${DOMAIN}"
 . /etc/os-release
 [ "${ID:-}" = "ubuntu" ] || die "This installer is for Ubuntu (found ${PRETTY_NAME:-unknown})."
+if [ -n "$API_DOMAIN" ] && ! [[ "$API_DOMAIN" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+  die "\"$API_DOMAIN\" doesn't look like a domain name, e.g. ord-api.example.com"
+fi
 if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
   die "\"$DOMAIN\" doesn't look like a domain name, e.g. ordinals.example.com"
 fi
@@ -97,6 +103,8 @@ if [ ! -f .env ] || ! grep -q '^ADMIN_PASSWORD=.\+' .env; then
     "$ADMIN_PASSWORD" > "$SECRETS"
 fi
 chmod 600 .env
+# The wallet API domain is remembered, so later updates keep it without the argument.
+if [ -n "$API_DOMAIN" ]; then set_env API_DOMAIN "$API_DOMAIN"; else API_DOMAIN="$(sed -n 's/^API_DOMAIN=//p' .env | tail -1)"; fi
 if [ -n "$DOMAIN" ]; then
   set_env SITE_HTTP_PORT "127.0.0.1:8000"
   set_env SITE_URL "https://$DOMAIN"
@@ -136,12 +144,27 @@ if [ -n "$DOMAIN" ]; then
       apt-get -yq install caddy
     fi
   fi
+  [ -f /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak-$(date +%Y%m%d-%H%M%S)"
   cat > /etc/caddy/Caddyfile <<EOF
 $DOMAIN {
     encode gzip
     reverse_proxy 127.0.0.1:8000
 }
 EOF
+  if [ -n "$API_DOMAIN" ]; then
+    # Read-only indexer API for wallets: JSON requests only; the explorer pages stay private.
+    cat >> /etc/caddy/Caddyfile <<EOF
+
+$API_DOMAIN {
+    encode gzip
+    @json header Accept application/json
+    handle @json {
+        reverse_proxy 127.0.0.1:8080
+    }
+    respond 404
+}
+EOF
+  fi
   systemctl reload caddy || systemctl restart caddy
   server_ip=$(curl -fsS https://api.ipify.org 2>/dev/null || true)
   dns_ip=$(getent ahostsv4 "$DOMAIN" | awk '{print $1; exit}' || true)
@@ -173,6 +196,7 @@ cat <<EOF
    cd $DIR && sudo docker compose logs -f
 
  Status:    cd $DIR && sudo docker compose ps
+ Wallet API: $( [ -n "$API_DOMAIN" ] && echo "https://$API_DOMAIN (JSON only)" || echo "off (to add it: sudo bash install-ubuntu.sh $DOMAIN ord-api.<your domain>)" )
  Update:    sudo bash install-ubuntu.sh $DOMAIN   (keeps your settings)
 ────────────────────────────────────────────────────────────────────
 EOF
