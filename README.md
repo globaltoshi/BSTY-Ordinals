@@ -52,7 +52,7 @@ It does all of this:
 - starts the node, indexer and website
 - sets up HTTPS with Caddy
 
-Leave out the domain to serve plain HTTP on port 80. To update later, run it again; your settings are kept. The admin password is saved in `/root/bsty-ordinals-admin.txt`.
+Leave out the domain to serve plain HTTP on port 80. The server then **updates itself**: once a day it checks for a new release and installs it with your settings (logs: `journalctl -u bsty-ordinals-update`; turn off with `sudo AUTO_UPDATE=0 bash install-ubuntu.sh`). To update right away, run the installer again; your settings are kept. The admin password is saved in `/root/bsty-ordinals-admin.txt`.
 
 ## Run it with Docker (recommended)
 

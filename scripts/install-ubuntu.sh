@@ -11,6 +11,10 @@
 # Docker, downloads the latest BSTY Ordinals release to /opt/bsty-ordinals, creates
 # .env with strong random passwords, starts the node, indexer and website, and (with a
 # domain) sets up HTTPS with Caddy. Safe to run again: it keeps your existing .env.
+#
+# Automatic updates: the installer also sets up a daily check (a systemd timer). When a new
+# BSTY Ordinals release comes out, the server installs it with the same settings. To turn
+# that off: sudo AUTO_UPDATE=0 bash install-ubuntu.sh   (on again: AUTO_UPDATE=1)
 set -euo pipefail
 
 DOMAIN="${1:-}"
@@ -88,6 +92,12 @@ echo "$TAG" > "$DIR/VERSION"
 rm -rf "$tmp"
 cd "$DIR"
 
+# Updates run without arguments keep the domain from the first install.
+if [ -z "$DOMAIN" ] && [ -f .env ]; then
+  DOMAIN="$(sed -n 's#^SITE_URL=https://##p' .env | tail -1)"
+  [ -n "$DOMAIN" ] && echo "Domain: $DOMAIN (from your settings)"
+fi
+
 set_env() { # key value
   if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi
 }
@@ -111,6 +121,60 @@ if [ -n "$DOMAIN" ]; then
   set_env TRUST_PROXY "1"
 else
   set_env SITE_HTTP_PORT "80"
+fi
+
+# ---- automatic updates (daily check for a new release)
+AUTO_UPDATE="${AUTO_UPDATE:-$(sed -n 's/^AUTO_UPDATE=//p' .env | tail -1)}"
+AUTO_UPDATE="${AUTO_UPDATE:-1}"
+set_env AUTO_UPDATE "$AUTO_UPDATE"
+if [ "$AUTO_UPDATE" = 1 ]; then
+  cat > /usr/local/sbin/bsty-ordinals-update <<UPD
+#!/usr/bin/env bash
+# Installs a new BSTY Ordinals release when one comes out, with the same settings.
+# Run by bsty-ordinals-update.timer. Logs: journalctl -u bsty-ordinals-update
+set -euo pipefail
+REPO="${REPO}"
+DIR="${DIR}"
+exec 9>/run/bsty-ordinals-update.lock
+flock -n 9 || exit 0
+cur=\$(cat "\$DIR/VERSION" 2>/dev/null || true)
+latest=\$(curl -fsSL --retry 3 "https://api.github.com/repos/\$REPO/releases/latest" | jq -r .tag_name || true)
+if [ -z "\$latest" ] || [ "\$latest" = null ]; then echo "Couldn't check for a new release; will try again tomorrow."; exit 0; fi
+if [ "\$cur" = "\$latest" ]; then echo "BSTY Ordinals \$cur is up to date."; exit 0; fi
+echo "Updating BSTY Ordinals \${cur:-?} to \$latest"
+tmp=\$(mktemp -d); trap 'rm -rf "\$tmp"' EXIT
+curl -fsSL --retry 3 -o "\$tmp/install-ubuntu.sh" "https://raw.githubusercontent.com/\$REPO/\$latest/scripts/install-ubuntu.sh"
+domain=\$(sed -n 's#^SITE_URL=https://##p' "\$DIR/.env" | tail -1)
+bash "\$tmp/install-ubuntu.sh" \$domain
+UPD
+  chmod 755 /usr/local/sbin/bsty-ordinals-update
+  cat > /etc/systemd/system/bsty-ordinals-update.service <<'UNIT'
+[Unit]
+Description=Install a new BSTY Ordinals release if there is one
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bsty-ordinals-update
+TimeoutStartSec=3h
+UNIT
+  cat > /etc/systemd/system/bsty-ordinals-update.timer <<'UNIT'
+[Unit]
+Description=Daily check for a new BSTY Ordinals release
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 UTC
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now bsty-ordinals-update.timer >/dev/null
+else
+  systemctl disable --now bsty-ordinals-update.timer >/dev/null 2>&1 || true
 fi
 
 say "Downloading the BSTY Ordinals images"
@@ -197,6 +261,7 @@ cat <<EOF
 
  Status:    cd $DIR && sudo docker compose ps
  Wallet API: $( [ -n "$API_DOMAIN" ] && echo "https://$API_DOMAIN (JSON only)" || echo "off (to add it: sudo bash install-ubuntu.sh $DOMAIN ord-api.<your domain>)" )
- Update:    sudo bash install-ubuntu.sh $DOMAIN   (keeps your settings)
+ Updates:   $( [ "$AUTO_UPDATE" = 1 ] && echo "automatic, checked daily (off: sudo AUTO_UPDATE=0 bash install-ubuntu.sh)" || echo "off (on: sudo AUTO_UPDATE=1 bash install-ubuntu.sh)" )
+            Update now: sudo bash install-ubuntu.sh   (keeps your settings)
 ────────────────────────────────────────────────────────────────────
 EOF
