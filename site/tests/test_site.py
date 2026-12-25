@@ -94,7 +94,7 @@ class SiteTest(unittest.TestCase):
         threading.Thread(target=cls.ord.serve_forever, daemon=True).start()
         cls.port = free_port()
         cls.data = tempfile.mkdtemp()
-        env = dict(os.environ, ORD_URL=f"http://127.0.0.1:{cls.ord.server_address[1]}", SITE_PORT=str(cls.port), DATA_DIR=cls.data, ADMIN_PASSWORD="s3cret-pass", SYNC_SECONDS="1")
+        env = dict(os.environ, ORD_URL=f"http://127.0.0.1:{cls.ord.server_address[1]}", SITE_PORT=str(cls.port), DATA_DIR=cls.data, ADMIN_PASSWORD="s3cret-pass", SYNC_SECONDS="1", WALLET_RELEASES_URL="http://127.0.0.1:9/unreachable")
         cls.proc = subprocess.Popen([sys.executable, os.path.join(SITE, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         for _ in range(100):
             try:
@@ -173,8 +173,21 @@ class SiteTest(unittest.TestCase):
         status, page = self.get("/learn/bsty-brc-20")
         self.assertIn("BSTY BRC-20 · BSTY Ordinals", page)
         self.assertEqual(self.get("/nope/deeper/path")[0], 404)
+        status, page = self.get("/wallet")
+        self.assertEqual(status, 200)
+        self.assertIn("GlobalBoost Wallet for Android and Windows", page)
         self.assertEqual(self.get("/assets/app.js")[0], 200)
         self.assertEqual(self.get("/assets/../server.py")[0], 404)
+
+    def test_wallet_downloads_without_github(self):
+        # GitHub unreachable: the page still works and the links go to the releases page.
+        status, d = self.get("/api/downloads")
+        self.assertEqual(status, 200)
+        self.assertIsNone(d["android"])
+        status, _, resp = self.request("GET", "/download/android")
+        self.assertEqual(status, 302)
+        self.assertEqual(resp.getheader("Location"), "https://github.com/GlobalBoo-st/GlobalBoost-Wallet/releases")
+        self.assertEqual(self.get("/download/linux")[0], 404)
 
     def test_proxy_and_content(self):
         status, body = self.get("/api/ord/brc20/tickers")

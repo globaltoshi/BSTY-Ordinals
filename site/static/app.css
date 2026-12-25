@@ -440,3 +440,14 @@ pre.json { background: #070d18; border: 1px solid var(--border); border-radius: 
 }
 .kb-toc a, .kb-side a { overflow-wrap: anywhere; }
 .kb-toc { min-width: 0; overflow: hidden; }
+
+/* wallet downloads */
+.wallet-grid { margin-bottom: 20px; }
+.wallet-card h2 { margin: 0 0 8px; font-size: 26px; letter-spacing: -.02em; }
+.wallet-ver { color: var(--text); font-weight: 600; margin: 16px 0 10px; font-variant-numeric: tabular-nums; }
+.wallet-dl { padding: 13px 22px; font-size: 16px; }
+.wallet-steps { padding-left: 20px; line-height: 1.7; margin: 18px 0; }
+.small-print { font-size: 13.5px; line-height: 1.6; }
+.fp { word-break: break-all; font-size: 12.5px; }
+.wallet-more ul { padding-left: 20px; }
+@media (max-width: 760px) { .wallet-grid { grid-template-columns: 1fr; } }

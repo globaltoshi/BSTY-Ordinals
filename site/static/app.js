@@ -1201,6 +1201,46 @@ docker compose up -d</code></pre>
       <h2>Moderation</h2><p>Inscriptions are permanent and public, and this site can't remove anything from the chain. Its moderators can hide an inscription from this site, for example if it's illegal or abusive. Hidden inscriptions still exist on chain.</p></div></div></div>`;
   });
 
+  // ------------------------------------------------------------------ page: wallet downloads
+  route(/^\/wallet$/, async () => {
+    setTitle("GlobalBoost Wallet");
+    track("wallet");
+    const mb = (b) => (b ? `${(b / 1e6).toFixed(1)} MB` : "");
+    const card = (id, name, lead, body) => `<section class="panel wallet-card" id="${id}"><h2>${name}</h2><p class="muted">${lead}</p>${body}</section>`;
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>GlobalBoost Wallet</h1><p>Send, receive and inscribe BSTY from your phone or your PC. Your keys are made on your device and never leave it.</p></div>
+      <div class="grid-2 wallet-grid">
+      ${card("android", "Android", "The mobile wallet. Pay with a QR scan, keep contacts, browse and send your inscriptions, and inscribe right from your phone.",
+        `<p class="wallet-ver" id="w-android-ver">Looking up the newest version…</p>
+        <p><a class="btn btn-brand wallet-dl" href="/download/android">Download for Android</a></p>
+        <ol class="wallet-steps"><li>Open this page on your phone and tap <b>Download for Android</b>.</li>
+          <li>Open the downloaded file. If Android asks, allow your browser to install apps.</li>
+          <li>Create a new wallet, or restore one with your 12 recovery words.</li></ol>
+        <p class="muted small-print">Not on Google Play yet: the app comes straight from GlobalBoost on GitHub. Each release is signed with the same key, so updates install over the app. To check a download, its signing certificate SHA-256 should be <code id="w-cert" class="fp"></code>.</p>`)}
+      ${card("windows", "Windows", "The desktop wallet runs a full GlobalBoost node, with an Inscribe wizard, an inscriptions gallery and an optional CPU miner.",
+        `<p class="wallet-ver" id="w-win-ver">Looking up the newest version…</p>
+        <p><a class="btn btn-brand wallet-dl" href="/download/windows">Download for Windows</a></p>
+        <p id="w-win-boot" hidden><a href="/download/windows-bootstrap">Installer with blockchain bootstrap</a>: a larger download that syncs much faster the first time.</p>
+        <p class="muted small-print">Windows 10 or 11, 64-bit. Mac and Linux versions are coming.</p>`)}
+      </div>
+      <div class="panel prose wallet-more"><h2 style="margin-top:0">What the Android wallet does</h2>
+        <ul><li><b>Send and receive BSTY</b>, with a QR code for your address and the option to ask for an exact amount.</li>
+        <li><b>Scan to pay</b>, or paste a payment link like <code>globalboost:gb1p…?amount=25</code>.</li>
+        <li><b>Inscriptions</b>: see your inscriptions as a gallery, send them to another wallet, and inscribe files or text (up to 389 KB) yourself. They're never spent as fees.</li>
+        <li><b>Contacts</b> for the people you pay often, and <b>hide balance</b> for when people can see your screen.</li>
+        <li><b>Your keys, your coins</b>: 12 recovery words, encrypted on the phone with your password, and the wallet locks itself after two minutes in the background.</li></ul>
+        <p>Every download is listed on <a href="https://github.com/GlobalBoo-st/GlobalBoost-Wallet/releases" target="_blank" rel="noopener">GitHub releases ↗</a>.</p></div></div>`;
+    try {
+      const d = await api("/api/downloads", { ttl: 300000 });
+      const a = d.android, w = d.windows;
+      $("#w-cert").textContent = d.android_cert_sha256 || "";
+      $("#w-android-ver").textContent = a ? `Version ${a.version}, ${mb(a.file.size)}` : "See GitHub releases for the newest version.";
+      $("#w-win-ver").textContent = w ? `Version ${w.version}, ${mb(w.file.size)}` : "See GitHub releases for the newest version.";
+      if (w && w.bootstrap) $("#w-win-boot").hidden = false;
+    } catch (_) {
+      $("#w-android-ver").textContent = $("#w-win-ver").textContent = "";
+    }
+  });
+
   // ------------------------------------------------------------------ boot
   async function boot() {
     try {

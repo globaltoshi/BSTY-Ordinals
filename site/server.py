@@ -39,6 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import markdown_lite  # noqa: E402
 import walletapi  # noqa: E402
+import downloads  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -57,7 +58,7 @@ BLOCK_SECONDS = 630  # recent BSTY average, refined from the chain at runtime
 
 SPA_ROUTES = re.compile(
     r"^/(|inscriptions|inscription/[^/]+|tokens|token/[^/]+|runes|rune/[^/]+|address/[^/]+|"
-    r"blocks|block/[^/]+|live|learn|learn/[^/]+|search|developers|popular|about)$"
+    r"blocks|block/[^/]+|live|learn|learn/[^/]+|search|developers|popular|about|wallet)$"
 )
 BOT_UA = re.compile(
     r"bot|crawl|spider|slurp|bingpreview|facebookexternalhit|embedly|quora link|"
@@ -92,7 +93,7 @@ def int_param(value, default, lo, hi):
 ID_RE = re.compile(r"^[0-9a-f]{64}i\d+$")
 TRACK_KINDS = {
     "home", "inscriptions", "inscription", "popular", "live", "tokens", "token", "runes", "address",
-    "blocks", "block", "search", "learn", "developers", "about", "404",
+    "blocks", "block", "search", "learn", "developers", "about", "wallet", "404",
 }
 SAFE_PATH = re.compile(r"^/[A-Za-z0-9/_.~%+=&?:@!$,;-]{0,199}$")
 SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.:-]{0,80}$")
@@ -580,6 +581,7 @@ class App:
         self.ord = Ord(ORD_URL)
         self.catalog = Catalog(self.db, self.ord)
         self.wallet = walletapi.WalletApi(DATA_DIR, self.ord)
+        self.downloads = downloads.Downloads()
         self.key = secret_key() + hashlib.sha256(ADMIN_PASSWORD.encode()).hexdigest().encode()
         self.started = now()
         self.login_failures = {}
@@ -926,6 +928,9 @@ class App:
                 name = (self.db.setting("ticker_labels") or {}).get(t["tick"], t["display"])
                 title = f"{name} BRC-20 token · {title}"
                 desc = f"{name}: {t['minted']} of {t['max']} minted by {t['mints']} mints, {t['holders']} holders."
+        if path == "/wallet":
+            title = f"GlobalBoost Wallet for Android and Windows · {title}"
+            desc = "Send, receive and inscribe BSTY from your phone or PC. Your keys stay on your device."
         m = re.match(r"^/learn/([^/]+)$", path)
         if m:
             a = self.db.one("SELECT title, summary FROM kb WHERE slug=? AND deleted=0", (m.group(1),))
@@ -1090,6 +1095,11 @@ class Handler(BaseHTTPRequestHandler):
         if SPA_ROUTES.match(path):
             page = app.index_html.replace("<!--META-->", app.meta_for(path, self.base_url()))
             return self.send(200, page, "text/html; charset=utf-8", cache="no-cache", headers=PAGE_HEADERS)
+        if path == "/api/downloads":
+            return self.send(200, app.downloads.latest(), cache="public, max-age=300")
+        m = re.match(r"^/download/(android|windows|windows-bootstrap)$", path)
+        if m:
+            return self.send(302, b"", "text/plain", cache="public, max-age=300", headers={"Location": app.downloads.link(m.group(1))})
         if path in ("/admin", "/admin/"):
             return self.static("admin.html", cache="no-store", headers=ADMIN_HEADERS)
         if path.startswith("/assets/"):
@@ -1238,7 +1248,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def sitemap(self):
         base = self.base_url()
-        urls = ["/", "/inscriptions", "/tokens", "/runes", "/blocks", "/learn", "/developers", "/popular", "/about"]
+        urls = ["/", "/inscriptions", "/tokens", "/runes", "/blocks", "/learn", "/developers", "/popular", "/about", "/wallet"]
         urls += [f"/learn/{a['slug']}" for a in self.app.kb_list()]
         urls += [f"/token/{t['tick']}" for t in (self.app.ord.try_get("/brc20/tickers", ttl=300) or [])]
         urls += [f"/inscription/{r['number']}" for r in self.app.db.q("SELECT number FROM inscriptions ORDER BY number DESC LIMIT 5000")]
