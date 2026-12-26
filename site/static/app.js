@@ -1207,7 +1207,7 @@ docker compose up -d</code></pre>
     track("wallet");
     const mb = (b) => (b ? `${(b / 1e6).toFixed(1)} MB` : "");
     const card = (id, name, lead, body) => `<section class="panel wallet-card" id="${id}"><h2>${name}</h2><p class="muted">${lead}</p>${body}</section>`;
-    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>GlobalBoost Wallet</h1><p>Send, receive and inscribe BSTY from your phone or your PC. Your keys are made on your device and never leave it.</p></div>
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>GlobalBoost Wallet</h1><p>Send, receive and inscribe BSTY from your phone, your PC or your browser. Your keys are made on your device and never leave it.</p></div>
       <div class="grid-2 wallet-grid">
       ${card("android", "Android", "The mobile wallet. Pay with a QR scan, keep contacts, and keep your inscriptions safe in their own vault. You can inscribe right from your phone.",
         `<p class="wallet-ver" id="w-android-ver">Looking up the newest version…</p>
@@ -1221,6 +1221,13 @@ docker compose up -d</code></pre>
         <p><a class="btn btn-brand wallet-dl" href="/download/windows">Download for Windows</a></p>
         <p id="w-win-boot" hidden><a href="/download/windows-bootstrap">Installer with blockchain bootstrap</a>: a larger download that syncs much faster the first time.</p>
         <p class="muted small-print">Windows 10 or 11, 64-bit. Mac and Linux versions are coming.</p>`)}
+      ${card("browser", "Chrome and Brave", "A wallet in your browser's toolbar. Send and receive BSTY, and approve payments that GlobalBoost websites ask for. Use the same 12 words as on your phone.",
+        `<p class="wallet-ver" id="w-ext-ver">Looking up the newest version…</p>
+        <p><a class="btn btn-brand wallet-dl" href="/download/extension">Download the extension</a></p>
+        <ol class="wallet-steps"><li>Unzip the download into a folder you'll keep.</li>
+          <li>Open <code>chrome://extensions</code> (in Brave, <code>brave://extensions</code>) and turn on <b>Developer mode</b>.</li>
+          <li>Click <b>Load unpacked</b>, choose the folder, then pin GlobalBoost Wallet to your toolbar.</li></ol>
+        <p class="muted small-print">Not in the Chrome Web Store yet. Websites can only ask: every connection and payment opens a GlobalBoost window where you approve or reject it.</p>`)}
       </div>
       <div class="panel prose wallet-more"><h2 style="margin-top:0">What the Android wallet does</h2>
         <ul><li><b>Send and receive BSTY</b>, with a QR code for your address and the option to ask for an exact amount.</li>
@@ -1232,13 +1239,14 @@ docker compose up -d</code></pre>
         <p>Every download is listed on <a href="https://github.com/GlobalBoo-st/GlobalBoost-Wallet/releases" target="_blank" rel="noopener">GitHub releases ↗</a>.</p></div></div>`;
     try {
       const d = await api("/api/downloads", { ttl: 300000 });
-      const a = d.android, w = d.windows;
+      const a = d.android, w = d.windows, x = d.extension;
       $("#w-cert").textContent = d.android_cert_sha256 || "";
       $("#w-android-ver").textContent = a ? `Version ${a.version}, ${mb(a.file.size)}` : "See GitHub releases for the newest version.";
       $("#w-win-ver").textContent = w ? `Version ${w.version}, ${mb(w.file.size)}` : "See GitHub releases for the newest version.";
+      $("#w-ext-ver").textContent = x ? `Version ${x.version}, ${mb(x.file.size)}` : "Coming soon: see GitHub releases.";
       if (w && w.bootstrap) $("#w-win-boot").hidden = false;
     } catch (_) {
-      $("#w-android-ver").textContent = $("#w-win-ver").textContent = "";
+      $("#w-android-ver").textContent = $("#w-win-ver").textContent = $("#w-ext-ver").textContent = "";
     }
   });
 

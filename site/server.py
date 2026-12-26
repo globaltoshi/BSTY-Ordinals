@@ -929,8 +929,8 @@ class App:
                 title = f"{name} BRC-20 token · {title}"
                 desc = f"{name}: {t['minted']} of {t['max']} minted by {t['mints']} mints, {t['holders']} holders."
         if path == "/wallet":
-            title = f"GlobalBoost Wallet for Android and Windows · {title}"
-            desc = "Send, receive and inscribe BSTY from your phone or PC. Your keys stay on your device."
+            title = f"GlobalBoost Wallet for Android, Windows, Chrome and Brave · {title}"
+            desc = "Send, receive and inscribe BSTY from your phone, your PC or your browser. Your keys stay on your device."
         m = re.match(r"^/learn/([^/]+)$", path)
         if m:
             a = self.db.one("SELECT title, summary FROM kb WHERE slug=? AND deleted=0", (m.group(1),))
@@ -1097,7 +1097,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, page, "text/html; charset=utf-8", cache="no-cache", headers=PAGE_HEADERS)
         if path == "/api/downloads":
             return self.send(200, app.downloads.latest(), cache="public, max-age=300")
-        m = re.match(r"^/download/(android|windows|windows-bootstrap)$", path)
+        m = re.match(r"^/download/(android|windows|windows-bootstrap|extension)$", path)
         if m:
             return self.send(302, b"", "text/plain", cache="public, max-age=300", headers={"Location": app.downloads.link(m.group(1))})
         if path in ("/admin", "/admin/"):

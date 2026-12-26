@@ -1,7 +1,7 @@
 """Newest GlobalBoost Wallet downloads, for /wallet and the /download/* links.
 
 Reads the wallet's GitHub releases (cached), so links on this site always point at the
-newest Android APK and Windows installer without editing the site for each release.
+newest Android APK, Windows installer and browser extension without editing the site for each release.
 If GitHub can't be reached, the links fall back to the releases page.
 """
 
@@ -42,8 +42,8 @@ def _asset(release, test):
 
 
 def pick(releases):
-    """The newest published Android and Windows builds from a GitHub releases list."""
-    out = {"android": None, "windows": None, "releases_page": RELEASES_PAGE, "android_cert_sha256": ANDROID_CERT_SHA256}
+    """The newest published Android, Windows and browser-extension builds from a GitHub releases list."""
+    out = {"android": None, "windows": None, "extension": None, "releases_page": RELEASES_PAGE, "android_cert_sha256": ANDROID_CERT_SHA256}
     for r in releases or []:
         if r.get("draft") or r.get("prerelease"):
             continue
@@ -60,7 +60,12 @@ def pick(releases):
                 out["windows"] = dict(base, version=tag[1:], file=exe,
                                       bootstrap=_asset(r, lambda n: n.endswith("-setup.exe") and "bootstrap" in n),
                                       sums=_asset(r, lambda n: n.upper().startswith("SHA256SUMS")))
-        if out["android"] and out["windows"]:
+        if out["extension"] is None and tag.startswith("extension-v"):
+            z = _asset(r, lambda n: n.endswith(".zip"))
+            if z:
+                out["extension"] = dict(base, version=tag[len("extension-v"):], file=z,
+                                        sha256=_asset(r, lambda n: n.endswith(".zip.sha256")))
+        if out["android"] and out["windows"] and out["extension"]:
             break
     return out
 
@@ -87,7 +92,7 @@ class Downloads:
             return self.data
 
     def link(self, which):
-        """Direct download URL for 'android', 'windows' or 'windows-bootstrap'."""
+        """Direct download URL for 'android', 'windows', 'windows-bootstrap' or 'extension'."""
         d = self.latest()
         if which == "android" and d["android"]:
             return d["android"]["file"]["url"]
@@ -95,4 +100,6 @@ class Downloads:
             return d["windows"]["file"]["url"]
         if which == "windows-bootstrap" and d["windows"] and d["windows"].get("bootstrap"):
             return d["windows"]["bootstrap"]["url"]
+        if which == "extension" and d["extension"]:
+            return d["extension"]["file"]["url"]
         return RELEASES_PAGE

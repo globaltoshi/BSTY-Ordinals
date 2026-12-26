@@ -24,6 +24,7 @@ RELEASES = [
     rel("v0.9.3", "GlobalBoost-miner-package.zip", "GlobalBoost_0.9.3_x64-setup.exe", "GlobalBoost_0.9.3_x64-with-bootstrap-setup.exe",
         "GlobalBoost_0.9.3_x64_en-US.msi", "SHA256SUMS.txt"),
     rel("v0.9.2", "GlobalBoost_0.9.2_x64-setup.exe"),
+    rel("extension-v0.1.0", "GlobalBoost-Wallet-Extension-0.1.0.zip", "GlobalBoost-Wallet-Extension-0.1.0.zip.sha256"),
 ]
 
 
@@ -38,11 +39,14 @@ class PickTest(unittest.TestCase):
         self.assertEqual(d["windows"]["bootstrap"]["name"], "GlobalBoost_0.9.3_x64-with-bootstrap-setup.exe")
         self.assertEqual(d["windows"]["sums"]["name"], "SHA256SUMS.txt")
         self.assertEqual(len(d["android_cert_sha256"]), 64)
+        self.assertEqual(d["extension"]["version"], "0.1.0")
+        self.assertTrue(d["extension"]["sha256"]["name"].endswith(".zip.sha256"))
 
     def test_nothing_found(self):
         d = downloads.pick([])
         self.assertIsNone(d["android"])
         self.assertIsNone(d["windows"])
+        self.assertIsNone(d["extension"])
 
 
 class CacheTest(unittest.TestCase):
@@ -51,6 +55,7 @@ class CacheTest(unittest.TestCase):
         dl = downloads.Downloads(fetch=lambda url: calls.append(url) or RELEASES, url="x")
         self.assertTrue(dl.link("android").endswith("Android-0.4.0.apk"))
         self.assertTrue(dl.link("windows-bootstrap").endswith("with-bootstrap-setup.exe"))
+        self.assertTrue(dl.link("extension").endswith("Extension-0.1.0.zip"))
         self.assertEqual(len(calls), 1)  # second lookup came from the cache
 
     def test_github_down(self):

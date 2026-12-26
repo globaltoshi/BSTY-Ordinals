@@ -175,7 +175,7 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(self.get("/nope/deeper/path")[0], 404)
         status, page = self.get("/wallet")
         self.assertEqual(status, 200)
-        self.assertIn("GlobalBoost Wallet for Android and Windows", page)
+        self.assertIn("GlobalBoost Wallet for Android, Windows, Chrome and Brave", page)
         self.assertEqual(self.get("/assets/app.js")[0], 200)
         self.assertEqual(self.get("/assets/../server.py")[0], 404)
 
