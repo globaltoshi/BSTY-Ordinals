@@ -1209,7 +1209,7 @@ docker compose up -d</code></pre>
     const card = (id, name, lead, body) => `<section class="panel wallet-card" id="${id}"><h2>${name}</h2><p class="muted">${lead}</p>${body}</section>`;
     view.innerHTML = `<div class="wrap"><div class="page-head"><h1>GlobalBoost Wallet</h1><p>Send, receive and inscribe BSTY from your phone or your PC. Your keys are made on your device and never leave it.</p></div>
       <div class="grid-2 wallet-grid">
-      ${card("android", "Android", "The mobile wallet. Pay with a QR scan, keep contacts, browse and send your inscriptions, and inscribe right from your phone.",
+      ${card("android", "Android", "The mobile wallet. Pay with a QR scan, keep contacts, and keep your inscriptions safe in their own vault. You can inscribe right from your phone.",
         `<p class="wallet-ver" id="w-android-ver">Looking up the newest version…</p>
         <p><a class="btn btn-brand wallet-dl" href="/download/android">Download for Android</a></p>
         <ol class="wallet-steps"><li>Open this page on your phone and tap <b>Download for Android</b>.</li>
@@ -1225,7 +1225,8 @@ docker compose up -d</code></pre>
       <div class="panel prose wallet-more"><h2 style="margin-top:0">What the Android wallet does</h2>
         <ul><li><b>Send and receive BSTY</b>, with a QR code for your address and the option to ask for an exact amount.</li>
         <li><b>Scan to pay</b>, or paste a payment link like <code>globalboost:gb1p…?amount=25</code>.</li>
-        <li><b>Inscriptions</b>: see your inscriptions as a gallery, send them to another wallet, and inscribe files or text (up to 389 KB) yourself. They're never spent as fees.</li>
+        <li><b>An inscription vault</b>: inscriptions, BRC-20 and runes live in their own vault account, apart from your BSTY, so a payment or a fee can never spend them. Inscriptions you make go straight there.</li>
+        <li><b>Inscriptions</b>: a gallery with filters, transfers of one or many at once, spam hiding, and inscribing files or text (up to 389 KB) yourself.</li>
         <li><b>Contacts</b> for the people you pay often, and <b>hide balance</b> for when people can see your screen.</li>
         <li><b>Your keys, your coins</b>: 12 recovery words, encrypted on the phone with your password, and the wallet locks itself after two minutes in the background.</li></ul>
         <p>Every download is listed on <a href="https://github.com/GlobalBoo-st/GlobalBoost-Wallet/releases" target="_blank" rel="noopener">GitHub releases ↗</a>.</p></div></div>`;
