@@ -1221,13 +1221,13 @@ docker compose up -d</code></pre>
         <p><a class="btn btn-brand wallet-dl" href="/download/windows">Download for Windows</a></p>
         <p id="w-win-boot" hidden><a href="/download/windows-bootstrap">Installer with blockchain bootstrap</a>: a larger download that syncs much faster the first time.</p>
         <p class="muted small-print">Windows 10 or 11, 64-bit. Mac and Linux versions are coming.</p>`)}
-      ${card("browser", "Chrome and Brave", "A wallet in your browser's toolbar. Send and receive BSTY, and approve payments that GlobalBoost websites ask for. Use the same 12 words as on your phone.",
+      ${card("browser", "Chrome and Brave", "A wallet in your browser's toolbar for BSTY, inscriptions, BRC-20 and runes. Inscribe, speed up payments, and sign in to GlobalBoost websites. Use the same 12 words as on your phone.",
         `<p class="wallet-ver" id="w-ext-ver">Looking up the newest version…</p>
         <p><a class="btn btn-brand wallet-dl" href="/download/extension">Download the extension</a></p>
         <ol class="wallet-steps"><li>Unzip the download into a folder you'll keep.</li>
           <li>Open <code>chrome://extensions</code> (in Brave, <code>brave://extensions</code>) and turn on <b>Developer mode</b>.</li>
           <li>Click <b>Load unpacked</b>, choose the folder, then pin GlobalBoost Wallet to your toolbar.</li></ol>
-        <p class="muted small-print">Not in the Chrome Web Store yet. Websites can only ask: every connection and payment opens a GlobalBoost window where you approve or reject it.</p>`)}
+        <p class="muted small-print">Not in the Chrome Web Store yet. Websites can only ask: every connection, payment and signature opens a GlobalBoost window where you approve or reject it. Sites built for UniSat need only small changes.</p>`)}
       </div>
       <div class="panel prose wallet-more"><h2 style="margin-top:0">What the Android wallet does</h2>
         <ul><li><b>Send and receive BSTY</b>, with a QR code for your address and the option to ask for an exact amount.</li>
