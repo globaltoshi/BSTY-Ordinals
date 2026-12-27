@@ -1066,6 +1066,119 @@
     $$("tr.row", view).forEach((tr) => tr.addEventListener("click", (e) => !e.target.closest("a") && go(tr.dataset.href)));
   });
 
+  // ------------------------------------------------------------------ pages: chain info
+  const hashFmt = (h) => {
+    if (h == null) return "–";
+    const u = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s"];
+    let i = 0;
+    while (h >= 1000 && i < u.length - 1) { h /= 1000; i++; }
+    return `${h.toLocaleString("en-US", { maximumFractionDigits: h < 10 ? 2 : h < 100 ? 1 : 0 })} ${u[i]}`;
+  };
+  const gb = (n) => (n == null ? "–" : n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : bytes(n));
+  const since = (ts) => {
+    if (!ts) return "–";
+    const s = Math.max(0, Date.now() / 1000 - ts);
+    return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
+  };
+
+  /** Network hash rate over time: one line, crosshair and tooltip on hover, a table under "Show as table".
+      The SVG is drawn at the figure's real width so its text stays at reading size on any screen. */
+  function hashChart(pts) {
+    if (!pts || pts.length < 2) return `<div class="empty">Not enough blocks yet to chart the hash rate.</div>`;
+    return `<figure class="hr-chart" data-pts='${esc(JSON.stringify(pts))}'><div class="hr-plot"></div><div class="hr-tip" hidden></div>
+      <details class="hr-table"><summary>Show as table</summary><table class="tok-table"><thead><tr><th>Block</th><th class="num">Hash rate</th></tr></thead><tbody>${pts.map((p) => `<tr><td>${fmt(p.height)}</td><td class="num">${hashFmt(p.hashrate)}</td></tr>`).join("")}</tbody></table></details>
+    </figure>`;
+  }
+  function drawHashChart(fig) {
+    const pts = JSON.parse(fig.dataset.pts), plot = $(".hr-plot", fig), tip = $(".hr-tip", fig);
+    const W = Math.max(280, plot.clientWidth), H = W < 520 ? 190 : 240, L = W < 520 ? 70 : 74, R = 10, T = 12, B = 26;
+    const max = Math.max(...pts.map((p) => p.hashrate)) * 1.12 || 1;
+    const x = (i) => L + (i / (pts.length - 1)) * (W - L - R);
+    const y = (v) => T + (1 - v / max) * (H - T - B);
+    const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.hashrate).toFixed(1)}`).join("");
+    const ticks = (W < 520 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => (max * f) / 1.12);
+    plot.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Network hash rate over the last ${pts.length} samples, from ${hashFmt(pts[0].hashrate)} to ${hashFmt(pts.at(-1).hashrate)}">
+        ${ticks.map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${hashFmt(v)}</text>`).join("")}
+        <text class="ax" x="${L}" y="${H - 6}">Block ${fmt(pts[0].height)}</text><text class="ax" x="${W - R}" y="${H - 6}" text-anchor="end">Block ${fmt(pts.at(-1).height)}</text>
+        <path class="area" d="${line}L${x(pts.length - 1)},${y(0)}L${x(0)},${y(0)}Z"/><path class="line" d="${line}"/>
+        <line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="dot" r="5" visibility="hidden"/>
+        <rect class="hit" x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/>
+      </svg>`;
+    const svg = $("svg", plot), cross = $(".cross", svg), dot = $(".dot", svg), vis = (v) => [cross, dot].forEach((n) => n.setAttribute("visibility", v));
+    const show = (e) => {
+      const r = svg.getBoundingClientRect();
+      const i = Math.max(0, Math.min(pts.length - 1, Math.round(((e.clientX - r.left - L) / (W - L - R)) * (pts.length - 1))));
+      const px = x(i), py = y(pts[i].hashrate);
+      cross.setAttribute("x1", px); cross.setAttribute("x2", px); dot.setAttribute("cx", px); dot.setAttribute("cy", py);
+      vis("visible"); tip.hidden = false;
+      tip.innerHTML = `<b>${hashFmt(pts[i].hashrate)}</b><span>Block ${fmt(pts[i].height)}</span>`;
+      tip.style.left = `${Math.min(W - 150, Math.max(0, px - 75))}px`;
+      tip.style.top = `${Math.max(0, py - 64)}px`;
+    };
+    const hit = $(".hit", svg);
+    hit.addEventListener("pointermove", show);
+    hit.addEventListener("pointerdown", show);
+    hit.addEventListener("pointerleave", () => { vis("hidden"); tip.hidden = true; });
+  }
+  function wireHashChart(root) {
+    const fig = $(".hr-chart", root);
+    if (!fig) return;
+    drawHashChart(fig);
+    let w = fig.clientWidth;
+    const ro = new ResizeObserver(() => { if (Math.abs(fig.clientWidth - w) > 4) { w = fig.clientWidth; drawHashChart(fig); } });
+    ro.observe(fig);
+    onLeave(() => ro.disconnect());
+  }
+
+  route(/^\/chain$/, async () => {
+    setTitle("Chain info");
+    track("chain");
+    const render = (c) => {
+      const behind = c.headers && c.headers > c.height ? c.headers - c.height : 0;
+      const peers = c.peers || [];
+      view.innerHTML = `<div class="wrap chain"><div class="page-head"><h1>Chain info</h1><p>Live stats from the GlobalBoost node behind this site. Updates every 30 seconds.</p></div>
+        <div class="kpis">
+          <div class="kpi"><div class="v">${fmt(c.height)}</div><div class="l">Block height</div></div>
+          <div class="kpi"><div class="v">${hashFmt(c.hashrate)}</div><div class="l">Network hash rate</div></div>
+          <div class="kpi"><div class="v">${c.difficulty?.toLocaleString("en-US", { maximumFractionDigits: 2 }) ?? "–"}</div><div class="l">Difficulty</div></div>
+          <div class="kpi"><div class="v">${fmt(c.connections?.total)}</div><div class="l">Peers (${fmt(c.connections?.outbound)} out, ${fmt(c.connections?.inbound)} in)</div></div>
+          <div class="kpi"><div class="v">${fmt(c.mempool?.count)}</div><div class="l">Waiting transactions</div></div>
+          <div class="kpi"><div class="v">${c.best_time ? ago(c.best_time) : "–"}</div><div class="l">Last block</div></div>
+        </div>
+        <section class="section"><h2>Network hash rate</h2><div class="panel">${hashChart(c.hashrate_history)}</div></section>
+        <section class="section chain-cols">
+          <div><h2>Chain</h2><div class="panel" style="padding:6px 20px"><dl class="facts">
+            <dt>Network</dt><dd>${c.chain === "main" ? "Mainnet" : esc(c.chain || "–")}</dd>
+            <dt>Sync</dt><dd>${behind ? `${fmt(behind)} blocks behind` : "Up to date"} (${((c.sync_progress || 0) * 100).toFixed(3)}%)</dd>
+            <dt>Best block</dt><dd class="mono"><a href="/block/${c.height}" data-link>${esc(c.best_hash || "–")}</a></dd>
+            <dt>Transactions</dt><dd>${fmt(c.transactions)} in total${c.tx_rate ? `, ${(c.tx_rate * 86400).toLocaleString("en-US", { maximumFractionDigits: 0 })} a day lately` : ""}</dd>
+            <dt>Chain size</dt><dd>${gb(c.size_on_disk)}${c.pruned ? " (pruned)" : ""}</dd>
+            <dt>Chain work</dt><dd class="mono">${esc((c.chainwork || "–").replace(/^0+/, "") || "0")}</dd>
+          </dl></div></div>
+          <div><h2>Node</h2><div class="panel" style="padding:6px 20px"><dl class="facts">
+            <dt>Software</dt><dd>${esc((c.node?.version || "–").replace(/^\/|\/$/g, ""))}</dd>
+            <dt>Protocol</dt><dd>${fmt(c.node?.protocol)}</dd>
+            <dt>Reachable on</dt><dd>${esc((c.node?.networks || []).join(", ").replace("ipv4", "IPv4").replace("ipv6", "IPv6").replace("onion", "Tor") || "–")}</dd>
+            <dt>Relay fee</dt><dd>${c.node?.relay_fee != null ? `${(c.node.relay_fee * 1e5).toLocaleString("en-US")} sat/vB` : "–"}</dd>
+            <dt>Mempool</dt><dd>${fmt(c.mempool?.count)} transactions, ${bytes(c.mempool?.bytes)}</dd>
+          </dl></div></div>
+        </section>
+        <section class="section"><h2>Peers <span class="muted" style="font-weight:500;font-size:15px">${fmt(peers.length)} connected</span></h2>
+          <div class="card" style="overflow-x:auto">${peers.length ? `<table class="tok-table peers-table"><thead><tr><th>Address</th><th>Direction</th><th class="hide-sm">Software</th><th class="num">Block</th><th class="num">Ping</th><th class="num hide-sm">Connected for</th></tr></thead><tbody>
+          ${peers.map((x) => `<tr><td class="mono">${esc(x.address)}</td><td>${x.inbound ? `<span class="badge">In</span>` : `<span class="badge green">Out</span>`}</td><td class="hide-sm muted">${esc(x.client || "–")}</td><td class="num">${x.height != null && x.height >= 0 ? `${fmt(x.height)}${c.height - x.height > 2 ? ` <span class="dim">(${fmt(c.height - x.height)} behind)</span>` : ""}` : "–"}</td><td class="num">${x.ping_ms != null ? `${fmt(x.ping_ms)} ms` : "–"}</td><td class="num hide-sm muted">${since(x.connected)}</td></tr>`).join("")}
+          </tbody></table>` : `<div class="empty">The node has no peers right now.</div>`}</div>
+          <p class="dim" style="font-size:13px;margin-top:10px">Inbound addresses are shortened to protect the people running them.</p>
+        </section></div>`;
+      wireHashChart(view);
+    };
+    let c;
+    try { c = await api("/api/wallet/chain", { fresh: true }); }
+    catch (e) { view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Chain info</h1></div><div class="empty card">The node isn\u2019t answering right now. Try again in a minute.</div></div>`; return; }
+    render(c);
+    const t = setInterval(async () => { try { if (!$(".hr-chart:hover, details[open]", view)) render(await api("/api/wallet/chain", { fresh: true })); } catch { /* keep the last view */ } }, 30000);
+    onLeave(() => clearInterval(t));
+  });
+
   route(/^\/block\/(\d+)$/, async (m) => {
     const h = Number(m[1]);
     setTitle(`Block ${fmt(h)}`);

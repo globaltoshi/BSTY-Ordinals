@@ -98,6 +98,8 @@ class WalletApi:
                 """
             )
         self.fees = (0, None)
+        self.chain_cache = (0, None)
+        self.hash_hist = (0, 0, [])  # (time, tip, points)
         self.mempool = (0, {})
         self.rate = {}
         self.ready = False
@@ -376,6 +378,112 @@ class WalletApi:
 
     # ------------------------------------------------------------ http glue
 
+    # ------------------------------------------------------------ chain info
+
+    def chain(self):
+        """Chain, mining, mempool and network stats plus the node's peers. Cached for 15 seconds."""
+        t, cached = self.chain_cache
+        if cached and time.time() - t < 15:
+            return cached
+
+        def opt(method, *params, default=None):
+            try:
+                return rpc(method, *params, timeout=20)
+            except (RpcError, urllib.error.URLError, TimeoutError, OSError):
+                return default
+
+        bc = rpc("getblockchaininfo", timeout=20)
+        net = opt("getnetworkinfo", default={}) or {}
+        mining = opt("getmininginfo", default={}) or {}
+        mem = opt("getmempoolinfo", default={}) or {}
+        txs = opt("getchaintxstats", default={}) or {}
+        peers = opt("getpeerinfo", default=[]) or []
+        tip = bc.get("blocks") or 0
+        hashps = mining.get("networkhashps")
+        if hashps is None:
+            hashps = opt("getnetworkhashps", 120)
+        best = opt("getblockheader", bc.get("bestblockhash"), default={}) if bc.get("bestblockhash") else {}
+        out = {
+            "chain": bc.get("chain"),
+            "height": tip,
+            "headers": bc.get("headers"),
+            "best_hash": bc.get("bestblockhash"),
+            "best_time": (best or {}).get("time"),
+            "median_time": bc.get("mediantime"),
+            "difficulty": bc.get("difficulty"),
+            "chainwork": bc.get("chainwork"),
+            "sync_progress": bc.get("verificationprogress"),
+            "size_on_disk": bc.get("size_on_disk"),
+            "pruned": bc.get("pruned"),
+            "hashrate": hashps,
+            "hashrate_history": self.hashrate_history(tip, opt),
+            "transactions": txs.get("txcount"),
+            "tx_rate": txs.get("txrate"),
+            "mempool": {"count": mem.get("size"), "bytes": mem.get("bytes"), "min_fee": mem.get("mempoolminfee")},
+            "node": {
+                "version": net.get("subversion"),
+                "protocol": net.get("protocolversion"),
+                "relay_fee": net.get("relayfee"),
+                "networks": [n.get("name") for n in net.get("networks", []) if n.get("reachable")],
+            },
+            "connections": {
+                "total": net.get("connections", len(peers)),
+                "inbound": sum(1 for x in peers if x.get("inbound")),
+                "outbound": sum(1 for x in peers if not x.get("inbound")),
+            },
+            "peers": sorted((self.peer(x) for x in peers), key=lambda x: (x["inbound"], -(x["height"] or 0), x["ping_ms"] or 1e9)),
+            "time": int(time.time()),
+        }
+        self.chain_cache = (time.time(), out)
+        return out
+
+    def hashrate_history(self, tip, opt):
+        """About 30 points of network hash rate, one per ~day of blocks. Refreshed every 10 minutes."""
+        t, at, pts = self.hash_hist
+        if pts and time.time() - t < 600 and tip - at < 20:
+            return pts
+        step, pts = max(1, min(137, tip // 31)), []  # ~24h of 630-second blocks (less on a short chain)
+        for h in range(tip, max(tip - step * 30, step) - 1, -step):
+            v = opt("getnetworkhashps", step, h)
+            if v is None:
+                break
+            pts.append({"height": h, "hashrate": v})
+        pts.reverse()
+        self.hash_hist = (time.time(), tip, pts)
+        return pts
+
+    @staticmethod
+    def mask(addr, inbound):
+        """Outbound peers are public nodes. Inbound peers may be someone's home connection, so hide the end."""
+        if not inbound:
+            return addr
+        host = addr.rsplit(":", 1)[0] if addr.count(":") == 1 or addr.startswith("[") else addr
+        host = host.strip("[]")
+        if host.endswith(".onion") or host.endswith(".i2p"):
+            return "Tor or I2P peer"
+        if "." in host and host.count(".") == 3:
+            a, b, c, _ = host.split(".")
+            return f"{a}.{b}.{c}.x"
+        if ":" in host:
+            return ":".join(host.split(":")[:3]) + ":…"
+        return "Hidden"
+
+    def peer(self, x):
+        inbound = bool(x.get("inbound"))
+        ping = x.get("pingtime")
+        return {
+            "address": self.mask(x.get("addr", ""), inbound),
+            "network": x.get("network") or ("onion" if ".onion" in x.get("addr", "") else "ipv6" if x.get("addr", "").startswith("[") else "ipv4"),
+            "inbound": inbound,
+            "client": (x.get("subver") or "").strip("/") or None,
+            "protocol": x.get("version"),
+            "height": x.get("synced_blocks") if x.get("synced_blocks", -1) >= 0 else x.get("startingheight"),
+            "ping_ms": round(ping * 1000) if isinstance(ping, (int, float)) else None,
+            "connected": x.get("conntime"),
+            "sent": x.get("bytessent"),
+            "received": x.get("bytesrecv"),
+        }
+
     def handle(self, handler, method, path):
         """Returns True if the request was handled."""
         if not path.startswith("/api/wallet/"):
@@ -395,6 +503,9 @@ class WalletApi:
         try:
             if method == "GET" and path == "/api/wallet/info":
                 code, out = 200, self.info()
+            elif method == "GET" and path == "/api/wallet/chain":
+                code, out = 200, self.chain()
+                headers = dict(headers, **{"Cache-Control": "public, max-age=10", "Access-Control-Allow-Origin": "*"})
             elif method == "GET" and path.startswith("/api/wallet/tx/"):
                 code, out = self.tx(path.rsplit("/", 1)[-1])
             elif method == "POST" and path == "/api/wallet/utxos":

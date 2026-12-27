@@ -451,3 +451,25 @@ pre.json { background: #070d18; border: 1px solid var(--border); border-radius: 
 .fp { word-break: break-all; font-size: 12.5px; }
 .wallet-more ul { padding-left: 20px; }
 @media (max-width: 760px) { .wallet-grid { grid-template-columns: 1fr; } }
+
+/* chain info */
+.chain-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.chain-cols h2, .chain .section h2 { font-size: 20px; }
+@media (max-width: 860px) { .chain-cols { grid-template-columns: 1fr; } }
+.hr-chart { position: relative; margin: 0; }
+.hr-plot { width: 100%; }
+.hr-chart svg { display: block; touch-action: pan-y; }
+.hr-chart .grid { stroke: var(--border); stroke-width: 1; }
+.hr-chart .ax { fill: var(--dim); font: 12px var(--font); font-variant-numeric: tabular-nums; }
+.hr-chart .line { fill: none; stroke: var(--sky); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hr-chart .area { fill: var(--sky-soft); }
+.hr-chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.hr-chart .dot { fill: var(--sky); stroke: var(--panel); stroke-width: 2; }
+.hr-chart .hit { cursor: crosshair; }
+.hr-tip { position: absolute; width: 150px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow); pointer-events: none; font-size: 13px; }
+.hr-tip b { display: block; color: var(--text); font-size: 14px; }
+.hr-tip span { color: var(--muted); }
+.hr-table { margin-top: 10px; font-size: 13.5px; }
+.hr-table summary { cursor: pointer; color: var(--muted); }
+.hr-table table { margin-top: 8px; }
+.peers-table td.mono { font-size: 13px; white-space: nowrap; }

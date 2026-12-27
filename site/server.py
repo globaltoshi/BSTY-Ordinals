@@ -58,7 +58,7 @@ BLOCK_SECONDS = 630  # recent BSTY average, refined from the chain at runtime
 
 SPA_ROUTES = re.compile(
     r"^/(|inscriptions|inscription/[^/]+|tokens|token/[^/]+|runes|rune/[^/]+|address/[^/]+|"
-    r"blocks|block/[^/]+|live|learn|learn/[^/]+|search|developers|popular|about|wallet)$"
+    r"blocks|block/[^/]+|live|learn|learn/[^/]+|search|developers|popular|about|wallet|chain)$"
 )
 BOT_UA = re.compile(
     r"bot|crawl|spider|slurp|bingpreview|facebookexternalhit|embedly|quora link|"
@@ -928,6 +928,9 @@ class App:
                 name = (self.db.setting("ticker_labels") or {}).get(t["tick"], t["display"])
                 title = f"{name} BRC-20 token · {title}"
                 desc = f"{name}: {t['minted']} of {t['max']} minted by {t['mints']} mints, {t['holders']} holders."
+        if path == "/chain":
+            title = f"BSTY chain info: hash rate, difficulty and peers · {title}"
+            desc = "Live GlobalBoost network stats: block height, hash rate, difficulty, mempool and the node's connected peers."
         if path == "/wallet":
             title = f"GlobalBoost Wallet for Android, Windows, Chrome and Brave · {title}"
             desc = "Send, receive and inscribe BSTY from your phone, your PC or your browser. Your keys stay on your device."
@@ -1248,7 +1251,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def sitemap(self):
         base = self.base_url()
-        urls = ["/", "/inscriptions", "/tokens", "/runes", "/blocks", "/learn", "/developers", "/popular", "/about", "/wallet"]
+        urls = ["/", "/inscriptions", "/tokens", "/runes", "/blocks", "/learn", "/developers", "/popular", "/about", "/wallet", "/chain"]
         urls += [f"/learn/{a['slug']}" for a in self.app.kb_list()]
         urls += [f"/token/{t['tick']}" for t in (self.app.ord.try_get("/brc20/tickers", ttl=300) or [])]
         urls += [f"/inscription/{r['number']}" for r in self.app.db.q("SELECT number FROM inscriptions ORDER BY number DESC LIMIT 5000")]
