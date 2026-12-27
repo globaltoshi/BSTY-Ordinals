@@ -2,7 +2,7 @@
 
 BSTY Ordinals is the indexer, website and API for inscriptions, BRC-20 tokens and Runes on GlobalBoost-Y (BSTY). "BSTY Ordinals" and "BSTY Inscriptions" mean the same thing.
 
-It has two parts:
+It has three parts:
 
 - **bsty-ord**, the indexer. It reads every block from a GlobalBoost-Y node and keeps track of inscriptions, BRC-20 balances and runes.
 - **The website** in [`site/`](site). It has:
@@ -11,6 +11,8 @@ It has two parts:
   - token and rune pages
   - a knowledge base
   - an admin area with visitor analytics, moderation and editing
+
+- **BSTY Scan** in [`explorer/`](explorer), the block explorer: blocks, transactions, addresses, mempool, mining, charts and a rich list, together with inscriptions, BRC-20 and runes.
 
 It's a fork of [ord](https://github.com/ordinals/ord) 0.29.2, the indexer that Bitcoin's Ordinals ecosystem runs on. It's adapted to BSTY's chain:
 
@@ -145,6 +147,22 @@ They live as Markdown in [`site/kb`](site/kb) and can be edited from the admin a
 - system health
 
 The analytics use no cookies and store no IP addresses. Each visitor is counted with a code that changes daily and can't be traced back to them.
+
+## BSTY Scan, the block explorer
+
+It's one Python program, [`explorer/server.py`](explorer/server.py), using only the standard library. It reads the GlobalBoost node, and builds its own index of every block, transaction and address in one SQLite file (about 530 MB at block 613,527, built in about 15 minutes). The newest blocks are read first, so it's usable within seconds of starting. Inscriptions, BRC-20 and runes come from the indexer and website above, so anything hidden by a moderator there is hidden here too.
+
+To publish it, add a DNS record for its domain, then run the installer again with that domain:
+
+```sh
+sudo EXPLORER_DOMAIN=scan.example.com bash install-ubuntu.sh
+```
+
+Automatic updates remember the domain. Without one, the explorer listens on `127.0.0.1:8001` only.
+
+- **Pages:** block strip and block maps, transactions with decoded messages, address history and balance over time, mempool, miners and halving, charts, rich list, peers, transaction broadcast, and search across everything.
+- **API:** free JSON at `/api/…`, documented at `/api`. `/api/supply` and `/api/maxsupply` return plain numbers for listing sites.
+- **Tests:** `python3 -m unittest discover -s explorer/tests`
 
 ## Run it without Docker
 

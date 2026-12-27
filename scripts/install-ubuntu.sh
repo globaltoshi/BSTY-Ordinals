@@ -5,6 +5,8 @@
 #   sudo bash install-ubuntu.sh ordinals.example.com      # with a domain (HTTPS via Caddy)
 #   sudo bash install-ubuntu.sh ordinals.example.com ord-api.example.com
 #                                                         # plus the read-only API for wallets
+#   sudo bash install-ubuntu.sh ordinals.example.com ord-api.example.com scan.example.com
+#                                                         # plus BSTY Scan, the block explorer
 #   sudo bash install-ubuntu.sh                           # without a domain (http://SERVER-IP)
 #
 # What it does: updates the system, opens the firewall (SSH, 80, 443, 8226), installs
@@ -19,6 +21,7 @@ set -euo pipefail
 
 DOMAIN="${1:-}"
 API_DOMAIN="${2:-}"
+EXPLORER_DOMAIN="${3:-${EXPLORER_DOMAIN:-}}"
 REPO="globaltoshi/BSTY-Ordinals"
 DIR="/opt/bsty-ordinals"
 SECRETS="/root/bsty-ordinals-admin.txt"
@@ -34,6 +37,9 @@ if [ -n "$API_DOMAIN" ] && ! [[ "$API_DOMAIN" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ 
 fi
 if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
   die "\"$DOMAIN\" doesn't look like a domain name, e.g. ordinals.example.com"
+fi
+if [ -n "$EXPLORER_DOMAIN" ] && ! [[ "$EXPLORER_DOMAIN" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+  die "\"$EXPLORER_DOMAIN\" doesn't look like a domain name, e.g. scan.example.com"
 fi
 mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 disk_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
@@ -115,8 +121,11 @@ fi
 chmod 600 .env
 # The wallet API domain is remembered, so later updates keep it without the argument.
 if [ -n "$API_DOMAIN" ]; then set_env API_DOMAIN "$API_DOMAIN"; else API_DOMAIN="$(sed -n 's/^API_DOMAIN=//p' .env | tail -1)"; fi
+if [ -n "$EXPLORER_DOMAIN" ]; then set_env EXPLORER_URL "https://$EXPLORER_DOMAIN"; else EXPLORER_DOMAIN="$(sed -n 's#^EXPLORER_URL=https://##p' .env | tail -1)"; fi
+if [ -n "$EXPLORER_DOMAIN" ] && [ -z "$DOMAIN" ]; then die "The explorer domain needs the website domain too: sudo bash install-ubuntu.sh ordinals.example.com ord-api.example.com $EXPLORER_DOMAIN"; fi
 if [ -n "$DOMAIN" ]; then
   set_env SITE_HTTP_PORT "127.0.0.1:8000"
+  set_env EXPLORER_HTTP_PORT "127.0.0.1:8001"
   set_env SITE_URL "https://$DOMAIN"
   set_env TRUST_PROXY "1"
 else
@@ -188,6 +197,7 @@ if ! docker compose pull; then
   owner=$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]')
   docker build -t "ghcr.io/${owner}/bsty-node:${TAG}" -f "$DIR/src/docker/node/Dockerfile" "$DIR/src"
   docker build -t "ghcr.io/${owner}/bsty-ordinals-site:${TAG}" -f "$DIR/src/site/Dockerfile" "$DIR/src"
+  docker build -t "ghcr.io/${owner}/bsty-explorer:${TAG}" -f "$DIR/src/explorer/Dockerfile" "$DIR/src"
   docker build -t "ghcr.io/${owner}/bsty-ordinals:${TAG}" -f "$DIR/src/Dockerfile" "$DIR/src"
 fi
 
@@ -229,13 +239,23 @@ $API_DOMAIN {
 }
 EOF
   fi
+  if [ -n "$EXPLORER_DOMAIN" ]; then
+    cat >> /etc/caddy/Caddyfile <<EOF
+
+$EXPLORER_DOMAIN {
+    reverse_proxy 127.0.0.1:8001
+}
+EOF
+  fi
   systemctl reload caddy || systemctl restart caddy
   server_ip=$(curl -fsS https://api.ipify.org 2>/dev/null || true)
-  dns_ip=$(getent ahostsv4 "$DOMAIN" | awk '{print $1; exit}' || true)
-  if [ -n "$server_ip" ] && [ "$dns_ip" != "$server_ip" ]; then
-    echo "Note: $DOMAIN points to '${dns_ip:-nothing}', but this server is $server_ip."
-    echo "Add an A record for $DOMAIN -> $server_ip. HTTPS starts working once it resolves."
-  fi
+  for d in "$DOMAIN" $EXPLORER_DOMAIN; do
+    dns_ip=$(getent ahostsv4 "$d" | awk '{print $1; exit}' || true)
+    if [ -n "$server_ip" ] && [ "$dns_ip" != "$server_ip" ]; then
+      echo "Note: $d points to '${dns_ip:-nothing}', but this server is $server_ip."
+      echo "Add an A record for $d -> $server_ip. HTTPS starts working once it resolves."
+    fi
+  done
 fi
 
 say "Waiting for the website to answer"
@@ -250,6 +270,7 @@ cat <<EOF
  BSTY Ordinals $TAG is starting.
 
  Website:   $( [ -n "$DOMAIN" ] && echo "https://$DOMAIN" || echo "http://<this server's IP>" )
+ Explorer:  $( [ -n "$EXPLORER_DOMAIN" ] && echo "https://$EXPLORER_DOMAIN" || echo "on this server only (to publish it: sudo EXPLORER_DOMAIN=scan.<your domain> bash install-ubuntu.sh)" )
  Admin:     same address + /admin
  Password:  sudo cat $SECRETS   (save it in your password manager)
 

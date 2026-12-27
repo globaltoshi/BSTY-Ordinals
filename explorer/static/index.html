@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-ordinals="{{ORDINALS}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050a14">
+<!--META-->
+<link rel="icon" type="image/svg+xml" href="/assets/img/globalboost-g.svg">
+<link rel="preload" href="/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12 4 7.500M12 12v9"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4"/></symbol><symbol id="i-wait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></symbol><symbol id="i-pick" viewBox="0 0 24 24"><path d="M4 9c5-5 11-5 16 0M12 5.300V21"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15l4-5 3 3 5-7"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M5 20v-6M12 20V4M19 20v-9"/></symbol><symbol id="i-nodes" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.500"/><circle cx="5" cy="18" r="2.500"/><circle cx="19" cy="18" r="2.500"/><path d="m10.800 7.200-4.600 8.600M13.200 7.200l4.600 8.600M7.500 18h9"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 16 5-5 7 8"/><circle cx="15.500" cy="8.500" r="1.500"/></symbol><symbol id="i-token" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4"/></symbol><symbol id="i-rune" viewBox="0 0 24 24"><path d="M8 3v18M8 4l8 5-8 5 8 7"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></symbol><symbol id="i-gem" viewBox="0 0 24 24"><path d="M7 4h10l4 6-9 10L3 10zM3 10h18M9 10l3 10 3-10-3-6z"/></symbol><symbol id="i-pen" viewBox="0 0 24 24"><path d="m4 20 1-5L16 4l4 4L9 19z"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4h14v16H7a2 2 0 0 1-2-2zM5 17h14"/></symbol><symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M15 12.500h6M6 6l9-3v3"/></symbol><symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 11 6-4v10l-6-4z"/></symbol><symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 12.500h8M8 16h5"/></symbol><symbol id="i-g" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.500 9A4.500 4.500 0 1 0 16.500 12H12"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .800-1 1.700M12 16.800v.200"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 3 10l7 3 3 7z"/><path d="M21 3 10 13"/></symbol></svg>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/" aria-label="GlobalBoost BSTY Scan home"><img class="lg-d" src="/assets/img/globalboost-horizontal-dark.svg" alt="GlobalBoost" width="152" height="40"><img class="lg-l" src="/assets/img/globalboost-horizontal.svg" alt="GlobalBoost" width="152" height="40"><span><i>BSTY </i>Scan</span></a>
+    <nav id="nav" aria-label="Main">
+      <div class="menu "><button aria-expanded="false" aria-controls="m-explore">Explore</button><div class="drop c2" id="m-explore">
+        <div class="col"><h3>Chain</h3>
+          <a href="/blocks"><svg class="ic" aria-hidden="true"><use href="#i-cube"/></svg><span><b>Blocks</b><small>Every block since 2014</small></span></a>
+          <a href="/txs"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg><span><b>Transactions</b><small>The latest transfers</small></span></a>
+          <a href="/mempool"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span><b>Mempool</b><small>Waiting to be mined</small></span></a></div>
+        <div class="col"><h3>Statistics</h3>
+          <a href="/mining"><svg class="ic" aria-hidden="true"><use href="#i-pick"/></svg><span><b>Mining</b><small>Miners, rewards and halving</small></span></a>
+          <a href="/charts"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span><b>Charts</b><small>Activity over time</small></span></a>
+          <a href="/richlist"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span><b>Rich list</b><small>The largest balances</small></span></a>
+          <a href="/network"><svg class="ic" aria-hidden="true"><use href="#i-nodes"/></svg><span><b>Network and peers</b><small>The node and its connections</small></span></a></div></div></div>
+      <div class="menu "><button aria-expanded="false" aria-controls="m-protocols">Protocols</button><div class="drop c2" id="m-protocols">
+        <div class="col"><h3>On this explorer</h3>
+          <a href="/inscriptions"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span><b>Inscriptions</b><small>Files and text on chain</small></span></a>
+          <a href="/brc20"><svg class="ic" aria-hidden="true"><use href="#i-token"/></svg><span><b>BRC-20 tokens</b><small>Holders and mint progress</small></span></a>
+          <a href="/runes"><svg class="ic" aria-hidden="true"><use href="#i-rune"/></svg><span><b>Runes</b><small>Tokens in ordinary outputs</small></span></a>
+          <a href="/txs?kind=messages"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span><b>Messages</b><small>Notes left in transactions</small></span></a></div>
+        <div class="col"><h3>Create and learn</h3>
+          <a href="{{ORDINALS}}/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-gem"/></svg><span><b>BSTY Ordinals</b><small>Browse the full collection</small></span></a>
+          <a href="https://globalboo.st/inscribe/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg><span><b>Inscribe on BSTY</b><small>Put a file on the chain</small></span></a>
+          <a href="{{ORDINALS}}/learn" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span><b>Knowledge base</b><small>How it all works</small></span></a></div></div></div>
+      <div class="menu "><button aria-expanded="false" aria-controls="m-ecosystem">Ecosystem</button><div class="drop c3" id="m-ecosystem">
+        <div class="col"><h3>Use BSTY</h3>
+          <a href="{{ORDINALS}}/wallet" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span><b>GlobalBoost Wallet</b><small>Desktop, Android and browser</small></span></a>
+          <a href="https://globalboo.st/miner/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-pick"/></svg><span><b>Windows miner</b><small>Mine with your processor</small></span></a>
+          <a href="https://globalboo.st/how-to-mine-globalboost-bsty/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span><b>Mining guide</b><small>Step by step</small></span></a>
+          <a href="https://boostr.live/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-video"/></svg><span><b>boostr.live</b><small>Video calls in your browser</small></span></a>
+          <a href="https://fsnn.net/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-news"/></svg><span><b>FSNN</b><small>Free Speech News Network</small></span></a></div>
+        <div class="col"><h3>GlobalBoost</h3>
+          <a href="https://globalboo.st/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-g"/></svg><span><b>globalboo.st</b><small>The home of BSTY</small></span></a>
+          <a href="https://globalboo.st/coinomics.html" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span><b>Coinomics</b><small>Supply and rewards</small></span></a>
+          <a href="https://globalboo.st/blog/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg><span><b>Blog</b><small>News and releases</small></span></a>
+          <a href="https://globalboo.st/faq/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-help"/></svg><span><b>FAQ</b><small>Common questions</small></span></a></div>
+        <div class="col"><h3>Other explorers</h3>
+          <a href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span><b>XXplorer</b><small>xxplorer.globalboo.st</small></span></a>
+          <a href="https://explorer.globalboo.st/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span><b>GlobalBoost-Y explorer</b><small>explorer.globalboo.st</small></span></a>
+          <a href="https://xplorer.globalboo.st/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span><b>Xplorer</b><small>xplorer.globalboo.st</small></span></a>
+          <a href="https://bstyexplorer.globalboost.info/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span><b>eIquidus</b><small>bstyexplorer.globalboost.info</small></span></a></div></div></div>
+      <div class="menu "><button aria-expanded="false" aria-controls="m-build">Build</button><div class="drop c1" id="m-build">
+        <div class="col">
+          <a href="/api"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span><b>API</b><small>Free chain data as JSON</small></span></a>
+          <a href="/broadcast"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg><span><b>Broadcast</b><small>Send a signed transaction</small></span></a>
+          <a href="https://globalboo.st/developers/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span><b>Developer resources</b><small>Guides and downloads</small></span></a>
+          <a href="https://github.com/GlobalBoost/GlobalBoost-Y" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span><b>GlobalBoost Core</b><small>Node source code</small></span></a>
+          <a href="https://github.com/GlobalBoo-st" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span><b>GlobalBoost on GitHub</b><small>Wallet, miner and more</small></span></a></div></div></div>
+      <div class="menu trade"><button aria-expanded="false" aria-controls="m-trade">Trade</button><div class="drop c1" id="m-trade">
+        <div class="col">
+          <a href="https://www.biconomy.com/exchange/BSTY_USDT" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg><span><b>Biconomy</b><small>BSTY/USDT</small></span></a>
+          <a href="https://freiexchange.com/market/BSTY/BTC" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg><span><b>FreiExchange</b><small>BSTY/BTC</small></span></a></div></div></div>
+      <a class="get" href="https://globalboo.st/#get-bsty" target="_blank" rel="noopener">Get BSTY</a>
+    </nav>
+    <div class="top-end">
+      <a class="feepill" id="feepill" href="/mempool" title="Fee for the next block" hidden></a>
+      <button class="iconbtn" id="theme" aria-label="Switch between light and dark"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18V3Z"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button class="iconbtn burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</header>
+<section class="hero" id="hero">
+  <div class="hero-in">
+    <div class="hero-copy">
+    <h1 id="hero-title">See every block. Verify the chain.</h1>
+    <p class="lead">Every block, transaction, inscription and token on GlobalBoost, an open blockchain you can mine.</p>
+    <form id="search" role="search">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="search" placeholder="Block, transaction, address, inscription or token" aria-label="Search the BSTY blockchain" role="combobox" aria-expanded="false" aria-controls="hits">
+      <button>Search</button>
+      <div id="hits" role="listbox" hidden></div>
+    </form>
+    <p class="halve" id="halve"></p>
+    </div>
+    <div class="scene" id="scene"></div>
+  </div>
+</section>
+<div id="notice" hidden></div>
+<main id="view" tabindex="-1"></main>
+<footer>
+  <div class="foot">
+    <div class="foot-brand"><a class="brand" href="/" aria-label="GlobalBoost BSTY Scan home"><img class="lg-d" src="/assets/img/globalboost-horizontal-dark.svg" alt="GlobalBoost" width="152" height="40"><img class="lg-l" src="/assets/img/globalboost-horizontal.svg" alt="GlobalBoost" width="152" height="40"><span><i>BSTY </i>Scan</span></a>
+      <p>Built in 2014. Built to keep running.</p>
+      <p>The GlobalBoost-Y block explorer. Its data comes straight from a GlobalBoost node.</p></div>
+    <div><h2>Explore</h2><a href="/blocks">Blocks</a><a href="/txs">Transactions</a><a href="/mempool">Mempool</a><a href="/mining">Mining</a><a href="/charts">Charts</a><a href="/richlist">Rich list</a><a href="/network">Network and peers</a></div>
+    <div><h2>Protocols</h2><a href="/inscriptions">Inscriptions</a><a href="/brc20">BRC-20 tokens</a><a href="/runes">Runes</a><a href="/txs?kind=messages">Messages</a><a href="{{ORDINALS}}/" target="_blank" rel="noopener">BSTY Ordinals</a><a href="https://globalboo.st/inscribe/" target="_blank" rel="noopener">Inscribe on BSTY</a><a href="{{ORDINALS}}/learn" target="_blank" rel="noopener">Knowledge base</a></div>
+    <div><h2>Ecosystem</h2><a href="{{ORDINALS}}/wallet" target="_blank" rel="noopener">GlobalBoost Wallet</a><a href="https://globalboo.st/miner/" target="_blank" rel="noopener">Windows miner</a><a href="https://globalboo.st/how-to-mine-globalboost-bsty/" target="_blank" rel="noopener">Mining guide</a><a href="https://boostr.live/" target="_blank" rel="noopener">boostr.live</a><a href="https://fsnn.net/" target="_blank" rel="noopener">FSNN</a><a href="https://globalboo.st/" target="_blank" rel="noopener">globalboo.st</a><a href="https://globalboo.st/coinomics.html" target="_blank" rel="noopener">Coinomics</a><a href="https://globalboo.st/blog/" target="_blank" rel="noopener">Blog</a><a href="https://globalboo.st/faq/" target="_blank" rel="noopener">FAQ</a></div>
+    <div><h2>Other explorers</h2><a href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener">XXplorer</a><a href="https://explorer.globalboo.st/" target="_blank" rel="noopener">GlobalBoost-Y explorer</a><a href="https://xplorer.globalboo.st/" target="_blank" rel="noopener">Xplorer</a><a href="https://bstyexplorer.globalboost.info/" target="_blank" rel="noopener">eIquidus</a></div>
+    <div><h2>Build and trade</h2><a href="/api">API</a><a href="/broadcast">Broadcast</a><a href="https://globalboo.st/developers/" target="_blank" rel="noopener">Developer resources</a><a href="https://github.com/GlobalBoost/GlobalBoost-Y" target="_blank" rel="noopener">GlobalBoost Core</a><a href="https://github.com/GlobalBoo-st" target="_blank" rel="noopener">GlobalBoost on GitHub</a><a href="https://www.biconomy.com/exchange/BSTY_USDT" target="_blank" rel="noopener">Biconomy</a><a href="https://freiexchange.com/market/BSTY/BTC" target="_blank" rel="noopener">FreiExchange</a></div>
+  </div>
+  <div class="foot2"><span id="foot-tip">GlobalBoost open-source community project</span><span><a href="https://github.com/globaltoshi/BSTY-Ordinals" target="_blank" rel="noopener">Source code</a><a href="https://globalboo.st/privacy/" target="_blank" rel="noopener">Privacy</a><a href="https://globalboo.st/assets/brand/GlobalBoost-Logo-Standards.pdf" target="_blank" rel="noopener">Logo standards</a><a href="https://globalboo.st/assets/brand/GlobalBoost-Brand-Kit.zip" target="_blank" rel="noopener">Brand kit</a></span></div>
+</footer>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script src="/assets/charts.js" defer></script>
+<script src="/assets/fx.js" defer></script>
+<script src="/assets/app.js" defer></script>
+</body>
+</html>
