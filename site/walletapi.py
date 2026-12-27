@@ -33,6 +33,8 @@ import time
 import urllib.error
 import urllib.request
 
+from chainstats import ChainStats
+
 NODE_RPC_URL = os.environ.get("NODE_RPC_URL", "http://127.0.0.1:8225").rstrip("/")
 RPC_USER = os.environ.get("RPC_USER", "")
 RPC_PASSWORD = os.environ.get("RPC_PASSWORD", "")
@@ -99,6 +101,7 @@ class WalletApi:
             )
         self.fees = (0, None)
         self.chain_cache = (0, None)
+        self.stats = ChainStats(rpc)
         self.hash_hist = (0, 0, [])  # (time, tip, points)
         self.mempool = (0, {})
         self.rate = {}
@@ -419,7 +422,8 @@ class WalletApi:
             "hashrate_history": self.hashrate_history(tip, opt),
             "transactions": txs.get("txcount"),
             "tx_rate": txs.get("txrate"),
-            "mempool": {"count": mem.get("size"), "bytes": mem.get("bytes"), "min_fee": mem.get("mempoolminfee")},
+            "mempool": {"count": mem.get("size"), "bytes": mem.get("bytes"), "min_fee": mem.get("mempoolminfee"),
+                        "total_fee": sats(mem["total_fee"]) if mem.get("total_fee") is not None else None},
             "node": {
                 "version": net.get("subversion"),
                 "protocol": net.get("protocolversion"),
@@ -434,6 +438,22 @@ class WalletApi:
             "peers": sorted((self.peer(x) for x in peers), key=lambda x: (x["inbound"], -(x["height"] or 0), x["ping_ms"] or 1e9)),
             "time": int(time.time()),
         }
+        # Slower stats from the background thread (block averages, reward schedule, supply, explorer)
+        slow = self.stats.snapshot()
+        extra = slow.pop("node_extra", None) or {}
+        out["node"].update(extra)
+        out.update(slow)
+        try:
+            out["fees"] = self.fee_estimates()
+        except Exception:
+            out["fees"] = None
+        # Client versions seen across this node's peers and the explorer's peers
+        versions = {}
+        for x in out["peers"]:
+            versions[x["client"] or "Unknown"] = versions.get(x["client"] or "Unknown", 0) + 1
+        for x in (out.get("explorer") or {}).get("peers") or []:
+            versions[x["version"] or "Unknown"] = versions.get(x["version"] or "Unknown", 0) + 1
+        out["versions"] = sorted(({"version": k, "peers": v} for k, v in versions.items()), key=lambda r: -r["peers"])
         self.chain_cache = (time.time(), out)
         return out
 

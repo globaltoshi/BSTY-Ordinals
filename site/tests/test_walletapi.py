@@ -85,6 +85,22 @@ class FakeNode(BaseHTTPRequestHandler):
         elif m == "sendrawtransaction":
             BROADCAST.append(p[0])
             res = "66" * 32
+        elif m == "getblockstats":
+            h = p[0]
+            sub = (50 * 100_000_000) >> (h // 60)
+            row = {"height": h, "time": 1700000000 + h * 600, "subsidy": sub, "totalfee": 1000 * (h % 3), "txs": 1 + h % 3,
+                   "total_size": 250 + 200 * (h % 3), "total_out": sub + 5_000_000 * (h % 3), "avgfeerate": 2 if h % 3 else 0, "ins": h % 3, "outs": 1 + h % 3}
+            res = {k: row[k] for k in (p[1] if len(p) > 1 else row)}
+        elif m == "gettxoutsetinfo":
+            res = {"total_amount": 4321.5, "txouts": 777, "height": 100}
+        elif m == "uptime":
+            res = 86400 * 3
+        elif m == "getnettotals":
+            res = {"totalbytesrecv": 5_000_000, "totalbytessent": 7_000_000}
+        elif m == "getdeploymentinfo":
+            res = {"deployments": {"segwit": {"active": True}, "taproot": {"active": True}, "testdummy": {"active": False}}}
+        elif m == "getindexinfo":
+            res = {"txindex": {"synced": True}}
         elif m == "getblockchaininfo":
             res = {"chain": "main", "blocks": 100, "headers": 100, "bestblockhash": BLOCKS[100]["hash"], "difficulty": 1234.5,
                    "mediantime": 1700000000, "verificationprogress": 0.99999, "chainwork": "00" * 32, "size_on_disk": 123456789, "pruned": False}
@@ -94,7 +110,7 @@ class FakeNode(BaseHTTPRequestHandler):
         elif m == "getmininginfo":
             res = {"networkhashps": 5.5e12, "difficulty": 1234.5}
         elif m == "getmempoolinfo":
-            res = {"size": 2, "bytes": 500, "mempoolminfee": 0.00001}
+            res = {"size": 2, "bytes": 500, "mempoolminfee": 0.00001, "total_fee": 0.0000045}
         elif m == "getchaintxstats":
             res = {"txcount": 999, "txrate": 0.05}
         elif m == "getblockheader":
@@ -155,6 +171,25 @@ class FakeOrd(BaseHTTPRequestHandler):
         self.reply(out)
 
 
+class FakeExplorer(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        data = {
+            "/ext/summary": {"data": [{"difficulty": "0.4267", "difficultyHybrid": "", "supply": 24814981.16, "hashrate": "2031.8622", "lastPrice": 0, "connections": 23, "blockcount": 100}]},
+            "/ext/getdistribution": {"supply": 24814968.66, "t_1_25": {"percent": "49.10", "total": "12185072.70"}, "t_26_50": {"percent": "9.88", "total": "2452562.22"},
+                                     "t_51_75": {"percent": "6.17", "total": "1530609.14"}, "t_76_100": {"percent": "5.29", "total": "1312706.07"}, "t_101plus": {"percent": "29.55", "total": "7334018.50"}},
+            "/ext/connections": [{"address": "73.172.21.11", "port": "54612", "protocol": "70016", "version": "GlobalBoostCore:25.0.0", "country_code": "XX"},
+                                 {"address": "66.70.182.1", "port": "54151", "protocol": "70016", "version": "GlobalBoostCore:25.0.0", "country_code": "XX"}],
+        }.get(self.path)
+        body = json.dumps(data).encode()
+        self.send_response(200 if data is not None else 404)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
 def free_port():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -168,7 +203,8 @@ class WalletApiTest(unittest.TestCase):
     def setUpClass(cls):
         cls.node = ThreadingHTTPServer(("127.0.0.1", 0), FakeNode)
         cls.ord = ThreadingHTTPServer(("127.0.0.1", 0), FakeOrd)
-        for s in (cls.node, cls.ord):
+        cls.explorer = ThreadingHTTPServer(("127.0.0.1", 0), FakeExplorer)
+        for s in (cls.node, cls.ord, cls.explorer):
             threading.Thread(target=s.serve_forever, daemon=True).start()
         cls.port = free_port()
         cls.data = tempfile.mkdtemp()
@@ -176,6 +212,7 @@ class WalletApiTest(unittest.TestCase):
             os.environ,
             ORD_URL=f"http://127.0.0.1:{cls.ord.server_address[1]}",
             NODE_RPC_URL=f"http://127.0.0.1:{cls.node.server_address[1]}",
+            EXPLORER_URLS=f"http://127.0.0.1:1,http://127.0.0.1:{cls.explorer.server_address[1]}",
             RPC_USER="user", RPC_PASSWORD="pass", WALLET_API_START="98", WALLET_API_RATE="120",
             SITE_PORT=str(cls.port), DATA_DIR=cls.data, SYNC_SECONDS="1",
         )
@@ -271,6 +308,36 @@ class WalletApiTest(unittest.TestCase):
         inbound = next(x for x in c["peers"] if x["address"] == "203.0.113.x")
         self.assertEqual((inbound["height"], inbound["ping_ms"], inbound["client"]), (99, 120, "GlobalBoost:0.17.1"))
         self.assertEqual(self.last_headers.get("Access-Control-Allow-Origin"), "*")
+        self.assertEqual(c["mempool"]["total_fee"], 450)
+        self.assertEqual(set(c["fees"]), {"economy", "normal", "fast"})
+
+    def test_chain_stats_background(self):
+        # The background thread fills in block averages, the reward schedule, supply and explorer data
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            st, c = self.request("GET", "/api/wallet/chain")
+            if c.get("computed_at") and c.get("supply") and c.get("explorer"):
+                break
+            time.sleep(0.5)
+        self.assertEqual(c["reward"]["subsidy"], 25 * 100_000_000)
+        self.assertEqual([e["start"] for e in c["reward"]["eras"]], [0, 60])
+        self.assertEqual(c["reward"]["next"], {"height": 120, "subsidy": (50 * 100_000_000) >> 2, "interval": 60})
+        self.assertEqual(c["supply"]["circulating"], 432_150_000_000)
+        self.assertEqual(c["day"]["block_seconds"], 600)
+        self.assertEqual(c["week"]["blocks"], 100)
+        self.assertGreater(c["day"]["transactions"], 0)
+        self.assertEqual(len(c["recent_blocks"]), 12)
+        self.assertEqual(c["recent_blocks"][0]["height"], 100)
+        ex = c["explorer"]
+        self.assertTrue(ex["source"].endswith(str(self.explorer.server_address[1])))  # skipped the dead first URL
+        self.assertEqual((ex["supply"], ex["connections"], ex["hashrate"]), (24814981.16, 23, 2031862.2))
+        self.assertEqual([d["group"] for d in ex["distribution"]][0], "Top 1-25")
+        self.assertNotIn("address", json.dumps(ex["peers"]))  # explorer peer IPs are not passed on
+        self.assertEqual(c["versions"][0]["version"], "GlobalBoost:0.17.1")
+        self.assertIn({"version": "GlobalBoostCore:25.0.0", "peers": 2}, c["versions"])
+        self.assertEqual(c["node"]["deployments"], ["segwit", "taproot"])
+        self.assertEqual((c["node"]["uptime"], c["node"]["received"]), (259200, 5_000_000))
+        self.assertEqual(c["facts"]["max_supply_approx"], 30_000_000)
 
     def test_tx_status(self):
         st, out = self.request("GET", f"/api/wallet/tx/{T2}")
