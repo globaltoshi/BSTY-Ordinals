@@ -17,6 +17,8 @@
 # Automatic updates: the installer also sets up a daily check (a systemd timer). When a new
 # BSTY Ordinals release comes out, the server installs it with the same settings. To turn
 # that off: sudo AUTO_UPDATE=0 bash install-ubuntu.sh   (on again: AUTO_UPDATE=1)
+# With it on, website changes also go live by themselves: a second timer checks for a new
+# website build every 5 minutes and restarts only the website.
 set -euo pipefail
 
 DOMAIN="${1:-}"
@@ -78,6 +80,10 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
 fi
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then usermod -aG docker "$SUDO_USER" || true; fi
 
+# Pause the website autodeploy while this runs; it starts again on exit, even after an error.
+systemctl stop bsty-ordinals-site.timer bsty-ordinals-site.service >/dev/null 2>&1 || true
+trap 'if systemctl is-enabled --quiet bsty-ordinals-site.timer 2>/dev/null; then systemctl start bsty-ordinals-site.timer || true; fi' EXIT
+
 say "Downloading the latest BSTY Ordinals release"
 TAG=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | jq -r .tag_name)
 [ -n "$TAG" ] && [ "$TAG" != null ] || die "Couldn't find the latest release of ${REPO}."
@@ -94,6 +100,7 @@ rsync_like() { cp -a "$tmp/bsty-ordinals-deploy-${TAG}/." "$DIR/"; }
 [ -f "$DIR/.env" ] && cp "$DIR/.env" "$tmp/env.keep"
 rsync_like
 [ -f "$tmp/env.keep" ] && cp "$tmp/env.keep" "$DIR/.env"
+PREV_TAG=$(cat "$DIR/VERSION" 2>/dev/null || true)
 echo "$TAG" > "$DIR/VERSION"
 rm -rf "$tmp"
 cd "$DIR"
@@ -119,6 +126,8 @@ if [ ! -f .env ] || ! grep -q '^ADMIN_PASSWORD=.\+' .env; then
     "$ADMIN_PASSWORD" > "$SECRETS"
 fi
 chmod 600 .env
+# A new release starts with its own website image; later website builds replace it again.
+[ "$PREV_TAG" = "$TAG" ] || set_env SITE_IMAGE ""
 # The wallet API domain is remembered, so later updates keep it without the argument.
 if [ -n "$API_DOMAIN" ]; then set_env API_DOMAIN "$API_DOMAIN"; else API_DOMAIN="$(sed -n 's/^API_DOMAIN=//p' .env | tail -1)"; fi
 if [ -n "$EXPLORER_DOMAIN" ]; then set_env EXPLORER_URL "https://$EXPLORER_DOMAIN"; else EXPLORER_DOMAIN="$(sed -n 's#^EXPLORER_URL=https://##p' .env | tail -1)"; fi
@@ -137,7 +146,8 @@ AUTO_UPDATE="${AUTO_UPDATE:-$(sed -n 's/^AUTO_UPDATE=//p' .env | tail -1)}"
 AUTO_UPDATE="${AUTO_UPDATE:-1}"
 set_env AUTO_UPDATE "$AUTO_UPDATE"
 if [ "$AUTO_UPDATE" = 1 ]; then
-  cat > /usr/local/sbin/bsty-ordinals-update <<UPD
+  # Written to a new file and moved into place, because the old copy may be running this installer.
+  cat > /usr/local/sbin/bsty-ordinals-update.new <<UPD
 #!/usr/bin/env bash
 # Installs a new BSTY Ordinals release when one comes out, with the same settings.
 # Run by bsty-ordinals-update.timer. Logs: journalctl -u bsty-ordinals-update
@@ -145,7 +155,7 @@ set -euo pipefail
 REPO="${REPO}"
 DIR="${DIR}"
 exec 9>/run/bsty-ordinals-update.lock
-flock -n 9 || exit 0
+flock -w 900 9 || exit 0
 cur=\$(cat "\$DIR/VERSION" 2>/dev/null || true)
 latest=\$(curl -fsSL --retry 3 "https://api.github.com/repos/\$REPO/releases/latest" | jq -r .tag_name || true)
 if [ -z "\$latest" ] || [ "\$latest" = null ]; then echo "Couldn't check for a new release; will try again tomorrow."; exit 0; fi
@@ -156,7 +166,8 @@ curl -fsSL --retry 3 -o "\$tmp/install-ubuntu.sh" "https://raw.githubusercontent
 domain=\$(sed -n 's#^SITE_URL=https://##p' "\$DIR/.env" | tail -1)
 bash "\$tmp/install-ubuntu.sh" \$domain
 UPD
-  chmod 755 /usr/local/sbin/bsty-ordinals-update
+  chmod 755 /usr/local/sbin/bsty-ordinals-update.new
+  mv /usr/local/sbin/bsty-ordinals-update.new /usr/local/sbin/bsty-ordinals-update
   cat > /etc/systemd/system/bsty-ordinals-update.service <<'UNIT'
 [Unit]
 Description=Install a new BSTY Ordinals release if there is one
@@ -180,10 +191,15 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
+  # Website autodeploy: a new website build goes live within about 5 minutes.
+  install -m 755 "$DIR/autodeploy/bsty-ordinals-site-deploy" /usr/local/sbin/bsty-ordinals-site-deploy
+  install -m 644 "$DIR/autodeploy/bsty-ordinals-site.service" "$DIR/autodeploy/bsty-ordinals-site.timer" /etc/systemd/system/
   systemctl daemon-reload
   systemctl enable --now bsty-ordinals-update.timer >/dev/null
+  systemctl enable bsty-ordinals-site.timer >/dev/null # started when this script exits
 else
   systemctl disable --now bsty-ordinals-update.timer >/dev/null 2>&1 || true
+  systemctl disable --now bsty-ordinals-site.timer >/dev/null 2>&1 || true
 fi
 
 say "Downloading the BSTY Ordinals images"
@@ -282,7 +298,7 @@ cat <<EOF
 
  Status:    cd $DIR && sudo docker compose ps
  Wallet API: $( [ -n "$API_DOMAIN" ] && echo "https://$API_DOMAIN (JSON only)" || echo "off (to add it: sudo bash install-ubuntu.sh $DOMAIN ord-api.<your domain>)" )
- Updates:   $( [ "$AUTO_UPDATE" = 1 ] && echo "automatic, checked daily (off: sudo AUTO_UPDATE=0 bash install-ubuntu.sh)" || echo "off (on: sudo AUTO_UPDATE=1 bash install-ubuntu.sh)" )
+ Updates:   $( [ "$AUTO_UPDATE" = 1 ] && echo "automatic: releases daily, website changes every 5 minutes (off: sudo AUTO_UPDATE=0 bash install-ubuntu.sh)" || echo "off (on: sudo AUTO_UPDATE=1 bash install-ubuntu.sh)" )
             Update now: sudo bash install-ubuntu.sh   (keeps your settings)
 ────────────────────────────────────────────────────────────────────
 EOF

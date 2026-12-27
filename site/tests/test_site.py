@@ -6,6 +6,7 @@ Run: python3 -m unittest discover -s site/tests -v
 import http.client
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -177,6 +178,18 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("GlobalBoost Wallet for Android, Windows, Chrome and Brave", page)
         self.assertEqual(self.get("/assets/app.js")[0], 200)
+        # Stylesheet and script links carry a content hash, so a deploy isn't hidden by caches.
+        self.assertRegex(page, r'href="/assets/app\.css\?v=[0-9a-f]{10}"')
+        js = re.search(r'src="(/assets/app\.js\?v=[0-9a-f]{10})"', page).group(1)
+        self.assertEqual(self.get(js)[0], 200)
+
+    def test_ecosystem_and_footer(self):
+        _, page = self.get("/")
+        footer = page[page.index('<footer') : page.index("</footer>")]
+        for title in ("Use BSTY", "Ecosystem", "Network", "Project"):
+            self.assertIn(f"<h2>{title}</h2>", footer)
+        for url in ("https://scan.globalboo.st/", "https://globalboo.st/wallets/", "https://globalboo.st/inscribe/", "https://boostr.live/", "https://fsnn.net/", "https://globalboo.st/network/", "https://globalboo.st/explorers/"):
+            self.assertIn(f'href="{url}"', footer)
         self.assertEqual(self.get("/assets/../server.py")[0], 404)
 
     def test_wallet_downloads_without_github(self):

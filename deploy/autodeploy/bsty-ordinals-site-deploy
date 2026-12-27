@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Puts the newest website build online. Run every 5 minutes by bsty-ordinals-site.timer.
+#
+# .github/workflows/deploy-site.yml publishes the image "bsty-ordinals-site:live" after each
+# website change on main that passes its tests. This script pulls it, restarts only the
+# website, and goes back to the previous build if the new one doesn't answer. The node,
+# indexer and explorer are not touched. Logs: journalctl -u bsty-ordinals-site
+set -euo pipefail
+
+DIR="${BSTY_DIR:-/opt/bsty-ordinals}"
+IMAGE="${BSTY_SITE_IMAGE:-ghcr.io/globaltoshi/bsty-ordinals-site:live}"
+LOCK="${BSTY_LOCK:-/run/bsty-ordinals-update.lock}"
+TRIES="${BSTY_HEALTH_TRIES:-45}"
+FAILED="$DIR/.site-deploy-failed"
+
+# Shared with the release updater, so the two never run at the same time.
+exec 9>"$LOCK"
+flock -n 9 || exit 0
+cd "$DIR"
+
+get_env() { sed -n "s/^$1=//p" .env | tail -1; }
+set_image() {
+  if grep -q '^SITE_IMAGE=' .env; then sed -i "s|^SITE_IMAGE=.*|SITE_IMAGE=$1|" .env; else echo "SITE_IMAGE=$1" >> .env; fi
+}
+start_site() { docker compose up -d --no-build --no-deps site; }
+healthy() {
+  local addr port
+  for _ in $(seq 1 "$TRIES"); do
+    addr=$(docker compose port site 8000 2>/dev/null | head -1 || true)
+    port="${addr##*:}"
+    if [ -n "$port" ] && curl -fsS -m 5 -o /dev/null "http://127.0.0.1:$port/healthz" 2>/dev/null \
+      && curl -fsS -m 5 -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+if ! docker pull -q "$IMAGE" >/dev/null; then echo "Couldn't check for a new website build; will try again."; exit 0; fi
+new=$(docker image inspect -f '{{index .RepoDigests 0}}' "$IMAGE")
+old=$(get_env SITE_IMAGE)
+[ "$new" != "$old" ] || exit 0
+[ "$new" != "$(cat "$FAILED" 2>/dev/null || true)" ] || exit 0
+
+# A build made for another release may need that release's indexer. Wait for the release.
+want=$(docker image inspect -f '{{index .Config.Labels "bsty.release"}}' "$IMAGE")
+have=$(cat VERSION 2>/dev/null || true)
+if [ "$want" != "$have" ]; then
+  echo "The newest website build is for $want and this server runs ${have:-an unknown release}. Waiting for the release update."
+  exit 0
+fi
+
+echo "Deploying website build $new"
+set_image "$new"
+if start_site && healthy; then
+  rm -f "$FAILED"
+  if [ -n "$old" ]; then docker image rm "$old" >/dev/null 2>&1 || true; fi
+  echo "The new website build is live."
+  exit 0
+fi
+
+echo "The new build didn't answer. Going back to the previous one."
+echo "$new" > "$FAILED"
+set_image "$old"
+start_site
+if healthy; then echo "The previous website build is back online."; else echo "The previous build isn't answering either; check: docker compose logs site"; fi
+exit 1

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a new BSTY Ordinals website build every 5 minutes
+
+[Timer]
+OnActiveSec=5min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

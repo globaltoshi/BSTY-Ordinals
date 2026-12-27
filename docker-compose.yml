@@ -55,7 +55,8 @@ services:
     build:
       context: .
       dockerfile: site/Dockerfile
-    image: ghcr.io/globaltoshi/bsty-ordinals-site:latest
+    # SITE_IMAGE is set by the website autodeploy (deploy/autodeploy).
+    image: ${SITE_IMAGE:-ghcr.io/globaltoshi/bsty-ordinals-site:latest}
     restart: unless-stopped
     depends_on:
       - indexer

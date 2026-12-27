@@ -8,6 +8,9 @@ ENV SITE_PORT=8000 \
     DATA_DIR=/data \
     ORD_URL=http://indexer:8080 \
     PYTHONUNBUFFERED=1
+# Which commit this image was built from; shown by /healthz.
+ARG SITE_BUILD=
+ENV SITE_BUILD=$SITE_BUILD
 USER nobody
 VOLUME /data
 EXPOSE 8000

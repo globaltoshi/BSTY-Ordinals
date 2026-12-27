@@ -54,7 +54,11 @@ It does all of this:
 - starts the node, indexer and website
 - sets up HTTPS with Caddy
 
-Leave out the domain to serve plain HTTP on port 80. The server then **updates itself**: once a day it checks for a new release and installs it with your settings (logs: `journalctl -u bsty-ordinals-update`; turn off with `sudo AUTO_UPDATE=0 bash install-ubuntu.sh`). To update right away, run the installer again; your settings are kept. The admin password is saved in `/root/bsty-ordinals-admin.txt`.
+Leave out the domain to serve plain HTTP on port 80. The server then **updates itself**: once a day it checks for a new release and installs it with your settings (logs: `journalctl -u bsty-ordinals-update`; turn off with `sudo AUTO_UPDATE=0 bash install-ubuntu.sh`). To update right away, run the installer again; your settings are kept.
+
+**Website changes deploy themselves.** A change to `site/` on `main` that passes the website tests is published as a new website image, and the server puts it online within about 5 minutes. Only the website restarts, and it goes back to the previous build if the new one doesn't answer. A build made for a newer release waits until that release is installed. Logs: `journalctl -u bsty-ordinals-site`. Deploy now: `sudo systemctl start bsty-ordinals-site`. `AUTO_UPDATE=0` turns this off too.
+
+The admin password is saved in `/root/bsty-ordinals-admin.txt`.
 
 ## Run it with Docker (recommended)
 

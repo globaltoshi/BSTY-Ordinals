@@ -85,7 +85,7 @@ jobs:
       - run: |
           dir="bsty-ordinals-deploy-${{ needs.version.outputs.tag }}"
           mkdir -p "$dir"
-          cp -r docker docker-compose.yml .env.example Dockerfile deploy/systemd README.md docs/BSTY.md site explorer "$dir/"
+          cp -r docker docker-compose.yml .env.example Dockerfile deploy/systemd deploy/autodeploy README.md docs/BSTY.md site explorer "$dir/"
           rm -rf "$dir/site/tests" "$dir/site/data" "$dir/explorer/tests" "$dir/explorer/data"
           sed -i "s|ghcr.io/${{ env.OWNER }}/bsty-ordinals:latest|ghcr.io/${{ env.OWNER }}/bsty-ordinals:${{ needs.version.outputs.tag }}|; s|ghcr.io/${{ env.OWNER }}/bsty-node:latest|ghcr.io/${{ env.OWNER }}/bsty-node:${{ needs.version.outputs.tag }}|; s|ghcr.io/${{ env.OWNER }}/bsty-ordinals-site:latest|ghcr.io/${{ env.OWNER }}/bsty-ordinals-site:${{ needs.version.outputs.tag }}|; s|ghcr.io/${{ env.OWNER }}/bsty-explorer:latest|ghcr.io/${{ env.OWNER }}/bsty-explorer:${{ needs.version.outputs.tag }}|" "$dir/docker-compose.yml"
           tar -czf "$dir.tar.gz" "$dir"
@@ -120,6 +120,7 @@ jobs:
           context: .
           file: site/Dockerfile
           push: true
+          build-args: SITE_BUILD=${{ github.sha }}
           tags: |
             ghcr.io/${{ env.OWNER }}/bsty-ordinals-site:latest
             ghcr.io/${{ env.OWNER }}/bsty-ordinals-site:${{ needs.version.outputs.tag }}

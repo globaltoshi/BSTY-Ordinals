@@ -1,4 +1,5 @@
 /* BSTY Ordinals — GlobalBoost brand: deep space navy, G red #E1051D, G blue #003180. */
+@font-face { font-family: "Manrope"; src: url(/assets/fonts/manrope.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
 :root {
   --bg: #050a14;
   --bg-2: #081020;
@@ -307,7 +308,7 @@ pre.json { background: #070d18; border: 1px solid var(--border); border-radius: 
 .kb-nav .next { text-align: right; }
 
 /* ---------------------------------------------------------------- misc blocks */
-.eco-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.eco-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; }
 .eco { display: block; padding: 18px; border-radius: 14px; background: linear-gradient(160deg, var(--panel-2), var(--panel)); border: 1px solid var(--border); color: var(--text); transition: border-color .2s, transform .2s; }
 .eco:hover { text-decoration: none; border-color: var(--border-strong); transform: translateY(-2px); }
 .eco b { display: block; font-size: 16px; margin: 10px 0 4px; }
@@ -346,14 +347,17 @@ pre.json { background: #070d18; border: 1px solid var(--border); border-radius: 
 .lb-bottom { display: flex; justify-content: center; gap: 10px; padding: 14px; }
 
 /* ---------------------------------------------------------------- footer */
-.footer { border-top: 1px solid var(--border); margin-top: 70px; background: linear-gradient(180deg, transparent, rgba(0, 49, 128, .08)); }
-.footer-inner { max-width: var(--wrap); margin: 0 auto; padding: 44px 24px 24px; display: grid; grid-template-columns: 1.6fr repeat(5, 1fr); gap: 28px; }
-.footer-brand p { color: var(--muted); font-size: 14px; max-width: 320px; }
-.footer-col h5 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); }
-.footer-col a { display: block; color: var(--muted); font-size: 14px; padding: 3px 0; }
-.footer-col a:hover { color: var(--text); }
-.footer-bottom { max-width: var(--wrap); margin: 0 auto; padding: 16px 24px 30px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--dim); font-size: 13px; border-top: 1px solid var(--border); }
-.footer-bottom a { color: var(--muted); }
+.footer { border-top: 1px solid #1a2a40; margin-top: 70px; background: rgba(3, 6, 13, .92); color: #b9c7d9; font-family: "Manrope", system-ui, sans-serif; }
+.footer-inner { width: min(100% - 40px, var(--wrap)); margin: 0 auto; padding: 56px 0 40px; display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 32px; font-size: 16px; line-height: 1.5; }
+.footer a { color: #b9c7d9; }
+.footer a:hover { color: #fff; }
+.footer-brand img { display: block; width: 180px; height: auto; margin-bottom: 14px; }
+.footer-brand p { margin: 0; max-width: 28em; }
+.footer-brand p + p { margin-top: 12px; }
+.footer-col h2 { margin: 0 0 12px; color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 0; }
+.footer-col a { display: block; padding: 6px 0; }
+.footer-bottom { width: min(100% - 40px, var(--wrap)); margin: 0 auto; padding: 16px 0 40px; display: flex; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; font-size: 14px; border-top: 1px solid #1a2a40; }
+.footer-bottom span + span { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 
 /* ---------------------------------------------------------------- responsive */
 @media (max-width: 1180px) {
@@ -371,7 +375,7 @@ pre.json { background: #070d18; border: 1px solid var(--border); border-radius: 
   .mega, .nav-item.open .mega { position: static; min-width: 0; box-shadow: none; border: 0; padding: 0 0 10px; grid-auto-flow: row; background: transparent; }
   .hero-grid, .detail, .split, .grid-2 { grid-template-columns: 1fr; }
   .showcase { height: 420px; }
-  .footer-inner { grid-template-columns: repeat(3, 1fr); }
+  .footer-inner { grid-template-columns: repeat(2, 1fr); }
   .footer-brand { grid-column: 1 / -1; }
   .grid-3, .grid-4 { grid-template-columns: repeat(2, 1fr); }
   .kb-layout { grid-template-columns: 1fr; }
@@ -384,7 +388,6 @@ pre.json { background: #070d18; border: 1px solid var(--border); border-radius: 
   .sc-card { width: 240px; height: 320px; margin: -160px 0 0 -120px; }
   .showcase { height: 380px; }
   .page-head h1 { font-size: 30px; }
-  .footer-inner { grid-template-columns: repeat(2, 1fr); }
   .grid-3, .grid-4, .countdown { grid-template-columns: repeat(2, 1fr); }
   .daily { grid-template-columns: 1fr; }
   .event { grid-template-columns: 1fr; gap: 4px; }

@@ -541,13 +541,16 @@
     </div></section>
 
     <section class="section"><div class="wrap">
-      <div class="section-head"><div><h2>The GlobalBoost ecosystem</h2><p>One blockchain, an ecosystem of utility.</p></div><a class="btn" href="https://globalboo.st/" target="_blank" rel="noopener">globalboo.st ↗</a></div>
+      <div class="section-head"><div><h2>The GlobalBoost ecosystem</h2><p>One blockchain. An ecosystem of utility.</p></div><a class="btn" href="https://globalboo.st/" target="_blank" rel="noopener">globalboo.st ↗</a></div>
       <div class="eco-grid">
-        <a class="eco" href="https://globalboo.st/wallets/" target="_blank" rel="noopener"><span class="mi">◧</span><b>GlobalBoost Wallet</b><small>Send, receive and mine BSTY from your desktop.</small></a>
-        <a class="eco" href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener"><span class="mi">⌕</span><b>XXplorer</b><small>See every block. Verify the chain.</small></a>
-        <a class="eco" href="https://globalboo.st/miner/" target="_blank" rel="noopener"><span class="mi">⛏</span><b>Mine BSTY</b><small>Secure the chain with your CPU.</small></a>
-        <a class="eco" href="https://boostr.live/" target="_blank" rel="noopener"><span class="mi">◉</span><b>boostr.live</b><small>Meet in your browser.</small></a>
-        <a class="eco" href="https://fsnn.net/" target="_blank" rel="noopener"><span class="mi">▶</span><b>FSNN</b><small>Part of the GlobalBoost ecosystem.</small></a>
+        <a class="eco" href="https://scan.globalboo.st/" target="_blank" rel="noopener"><span class="mi">⌕</span><b>BSTY Scan</b><small>Search every block, transaction, address and token.</small></a>
+        <a class="eco" href="/wallet" data-link><span class="mi">◧</span><b>GlobalBoost Wallet</b><small>Send BSTY and inscribe on Windows, Android or in your browser.</small></a>
+        <a class="eco" href="https://globalboo.st/inscribe/" target="_blank" rel="noopener"><span class="mi">✦</span><b>Inscribe</b><small>Write your own art and files to the chain.</small></a>
+        <a class="eco" href="https://globalboo.st/how-to-mine-globalboost-bsty/" target="_blank" rel="noopener"><span class="mi">⛏</span><b>Mine BSTY</b><small>Point your CPU at a pool. The guide shows each step.</small></a>
+        <a class="eco" href="https://boostr.live/" target="_blank" rel="noopener"><span class="mi">◉</span><b>boostr.live</b><small>Video calls from a link. No download or account.</small></a>
+        <a class="eco" href="https://fsnn.net/" target="_blank" rel="noopener"><span class="mi">▶</span><b>FSNN</b><small>Independent publishing and media.</small></a>
+        <a class="eco" href="https://globalboo.st/network/" target="_blank" rel="noopener"><span class="mi">∿</span><b>Live network</b><small>Price, hash rate, supply and history.</small></a>
+        <a class="eco" href="https://globalboo.st/explorers/" target="_blank" rel="noopener"><span class="mi">≡</span><b>All explorers</b><small>XXplorer, Xplorer and the other public explorers.</small></a>
       </div>
     </div></section>`;
     $("#latest-grid")._items = latest.items || [];
@@ -1058,7 +1061,7 @@
     setTitle("Blocks");
     track("blocks");
     const data = await api(`/api/blocks?size=25${params.get("before") ? "&before=" + params.get("before") : ""}`);
-    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Blocks</h1><p>The latest BSTY blocks and the inscriptions in them. For full transaction details, use <a href="https://xxplorer.globalboo.st/" target="_blank" rel="noopener">XXplorer ↗</a>.</p></div>
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Blocks</h1><p>The latest BSTY blocks and the inscriptions in them. For full transaction details, use <a href="https://scan.globalboo.st/" target="_blank" rel="noopener">BSTY Scan ↗</a>.</p></div>
       <div class="card" style="overflow-x:auto"><table class="tok-table blocks-table"><thead><tr><th>Height</th><th>Time</th><th class="num">Transactions</th><th class="num">Inscriptions</th><th class="num hide-sm">Size</th><th class="num hide-sm">Reward</th></tr></thead><tbody>
       ${data.blocks.map((b) => `<tr class="row" data-href="/block/${b.height}"><td><a href="/block/${b.height}" data-link><b>${fmt(b.height)}</b></a></td><td class="muted">${ago(b.timestamp)}</td><td class="num">${fmt(b.transactions)}</td><td class="num">${b.inscriptions ? `<span class="badge">${fmt(b.inscriptions)}</span>` : `<span class="dim">0</span>`}</td><td class="num hide-sm">${bytes(b.size)}</td><td class="num hide-sm">${bsty(b.subsidy)}</td></tr>`).join("")}
       </tbody></table></div>
@@ -1365,6 +1368,7 @@ docker compose up -d</code></pre>
 
   // ------------------------------------------------------------------ boot
   async function boot() {
+    $("#footer-year").textContent = new Date().getFullYear();
     try {
       SITE = await api("/api/site", { fresh: true });
       if (SITE.banner) {

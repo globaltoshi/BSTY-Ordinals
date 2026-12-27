@@ -52,6 +52,19 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 TRUST_PROXY = os.environ.get("TRUST_PROXY", "") in ("1", "true", "yes")
 SYNC_SECONDS = int(os.environ.get("SYNC_SECONDS", "30"))
 VERSION = "0.2.0"
+SITE_BUILD = os.environ.get("SITE_BUILD", "")  # commit this image was built from
+
+
+def versioned(page):
+    """Add a content hash to stylesheet and script links, so browsers and Cloudflare fetch
+    the new file right after a deploy instead of using a cached one with the new page."""
+
+    def tag(m):
+        with open(os.path.join(STATIC, m.group(1)), "rb") as f:
+            return f"/assets/{m.group(1)}?v={hashlib.sha256(f.read()).hexdigest()[:10]}"
+
+    return re.sub(r"/assets/([\w.-]+\.(?:css|js))(?=\")", tag, page)
+
 
 RUNES_HEIGHT = 625_000
 BLOCK_SECONDS = 630  # recent BSTY average, refined from the chain at runtime
@@ -588,7 +601,7 @@ class App:
         self.beacons = {}
         seed_kb(self.db)
         with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
-            self.index_html = f.read()
+            self.index_html = versioned(f.read())
 
     # ---- public data
 
@@ -1104,7 +1117,8 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             return self.send(302, b"", "text/plain", cache="public, max-age=300", headers={"Location": app.downloads.link(m.group(1))})
         if path in ("/admin", "/admin/"):
-            return self.static("admin.html", cache="no-store", headers=ADMIN_HEADERS)
+            with open(os.path.join(STATIC, "admin.html"), encoding="utf-8") as f:
+                return self.send(200, versioned(f.read()), "text/html; charset=utf-8", cache="no-store", headers=ADMIN_HEADERS)
         if path.startswith("/assets/"):
             return self.static(path[len("/assets/") :], cache="public, max-age=3600")
         if path == "/robots.txt":
@@ -1114,7 +1128,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/feed.json":
             return self.feed()
         if path == "/healthz":
-            return self.send(200, {"ok": True, "catalog": app.catalog.status})
+            return self.send(200, {"ok": True, "build": SITE_BUILD, "catalog": app.catalog.status})
 
         # Raw inscription content and recursive endpoints, straight from the indexer.
         raw_path = self.path.split("?", 1)[0].lower()
