@@ -65,7 +65,10 @@ class UISmoke(SiteTest):
                 ctx.close()
 
             # Every internal link in the header and footer leads to a real page.
+            # These visits aren't counted: test_tracking_and_analytics reads the view counts of the
+            # same server, which takes at most 120 beacons per address (the pages above use 88).
             ctx = browser.new_context(user_agent=UA)
+            ctx.route("**/api/t", lambda r: r.fulfill(status=204))
             page = ctx.new_page()
             page.goto(base + "/", wait_until="load")
             links = sorted(set(page.eval_on_selector_all("header a[href^='/'], footer a[href^='/']", "els => els.map(e => e.getAttribute('href'))")))
