@@ -97,7 +97,8 @@
       copy(c.dataset.copy);
     }
   });
-  const copyBtn = (text) => `<button class="copy" data-copy="${esc(text)}" title="Copy" aria-label="Copy">⧉</button>`;
+  const icon = (name) => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  const copyBtn = (text) => `<button class="copy" data-copy="${esc(text)}" title="Copy" aria-label="Copy">${icon("copy")}</button>`;
   const spinner = () => `<div class="spinner" role="status" aria-label="Loading"></div>`;
   const errorBox = (msg = "Something went wrong loading this page.") =>
     `<div class="wrap"><div class="empty"><b>Can't load this right now</b>${esc(msg)}<br><br><a class="btn" href="${esc(location.pathname)}" data-link>Try again</a></div></div>`;
@@ -140,7 +141,7 @@
     return `<div class="brc"><span class="op ${esc(op)}">${esc(op)}</span><span class="tick">${esc(L(ins.brc20?.tick))}</span>${amt ? `<span class="amt">${esc(fmt(amt))}</span>` : ""}</div>`;
   }
   function thumbInner(ins, { live = false } = {}) {
-    if (ins.hidden || hiddenSet().has(ins.id)) return `<div class="icon">⊘<small>Hidden by moderators</small></div>`;
+    if (ins.hidden || hiddenSet().has(ins.id)) return `<div class="icon">${icon("hide")}<small>Hidden by moderators</small></div>`;
     const src = `/content/${ins.id}`;
     switch (ins.kind) {
       case "image":
@@ -155,26 +156,26 @@
       case "text":
         return `<div class="txt">${esc((ins.snippet || "").slice(0, 400))}</div>`;
       case "audio":
-        return `<div class="icon">♫<small>${esc(ins.content_type)}</small></div>`;
+        return `<div class="icon">${icon("music")}<small>${esc(ins.content_type)}</small></div>`;
       case "pdf":
-        return `<div class="icon">▤<small>PDF</small></div>`;
+        return `<div class="icon">${icon("book")}<small>PDF</small></div>`;
       case "model":
-        return `<div class="icon">⬡<small>3D model</small></div>`;
+        return `<div class="icon">${icon("blocks")}<small>3D model</small></div>`;
       default:
-        return `<div class="icon">◈<small>${esc(ins.content_type || "unknown")}</small></div>`;
+        return `<div class="icon">${icon("gem")}<small>${esc(ins.content_type || "unknown")}</small></div>`;
     }
   }
   function insCard(ins, { views = false } = {}) {
     const hidden = ins.hidden || hiddenSet().has(ins.id);
-    return `<a class="ins" href="/inscription/${ins.number}" data-link data-ins="${esc(ins.id)}">
-      ${views && ins.views ? `<span class="views">👁 ${fmt(ins.views)}</span>` : ""}
+    return `<a class="ins${isSaved(ins.id) ? " is-saved" : ""}" href="/inscription/${ins.number}" data-link data-ins="${esc(ins.id)}">
+      ${views && ins.views ? `<span class="views">${icon("eye")} ${fmt(ins.views)}</span>` : ""}
       ${ins.reason === "featured" ? `<span class="feat badge gold">Featured</span>` : ""}
       <div class="thumb${hidden ? " hidden-ins" : ""}">${thumbInner(ins)}</div>
-      <div class="meta"><b>#${fmt(ins.number)}</b><span>${esc(KIND_LABEL[ins.kind] || ins.kind)} · ${bytes(ins.content_length)}</span></div>
+      <div class="meta"><b>#${fmt(ins.number)}<i class="saved-mark" title="Saved">${icon("bookmark")}</i></b><span>${esc(KIND_LABEL[ins.kind] || ins.kind)} · ${bytes(ins.content_length)}</span></div>
     </a>`;
   }
   async function fullViewer(ins) {
-    if (ins.hidden || hiddenSet().has(ins.id)) return `<div class="thumb hidden-ins" style="width:100%;min-height:420px"><div class="icon">⊘<small>This inscription is hidden on this site by its moderators. It still exists on chain.</small></div></div>`;
+    if (ins.hidden || hiddenSet().has(ins.id)) return `<div class="thumb hidden-ins" style="width:100%;min-height:420px"><div class="icon">${icon("hide")}<small>This inscription is hidden on this site by its moderators. It still exists on chain.</small></div></div>`;
     const src = `/content/${ins.id}`;
     switch (ins.kind) {
       case "image":
@@ -185,7 +186,7 @@
       case "video":
         return `<video src="${src}" controls playsinline loop></video>`;
       case "audio":
-        return `<div style="padding:40px;width:100%"><div class="icon" style="font-size:60px;text-align:center">♫</div><audio src="${src}" controls></audio></div>`;
+        return `<div style="padding:40px;width:100%"><div class="icon" style="font-size:60px;text-align:center">${icon("music")}</div><audio src="${src}" controls></audio></div>`;
       case "pdf":
         return `<div style="width:100%;text-align:center"><p style="padding:16px 16px 0"><a class="btn btn-brand" href="${src}" target="_blank" rel="noopener">Open the PDF ↗</a></p><iframe src="${src}" title="PDF document" style="background:#fff"></iframe></div>`;
       case "brc20":
@@ -205,7 +206,82 @@
         return `<pre>${esc(text)}</pre>`;
       }
       default:
-        return `<div class="icon" style="padding:60px">◈<small>${esc(ins.content_type)}</small><br><a class="btn btn-sm" href="${src}" target="_blank" rel="noopener">Open raw content</a></div>`;
+        return `<div class="icon" style="padding:60px">${icon("gem")}<small>${esc(ins.content_type)}</small><br><a class="btn btn-sm" href="${src}" target="_blank" rel="noopener">Open raw content</a></div>`;
+    }
+  }
+
+  // ------------------------------------------------------------------ saved inscriptions
+  // Kept in this browser only; nothing is sent to the server except the ids when /saved loads them.
+  const SAVED_KEY = "bsty_saved";
+  const SAVED_MAX = 200; // the most ids /api/inscriptions?ids= accepts
+  let savedIds = [];
+  function readSaved() {
+    try {
+      const v = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+      savedIds = Array.isArray(v) ? v.filter((x) => typeof x === "string" && ID_RE.test(x)).slice(0, SAVED_MAX) : [];
+    } catch (_) {
+      savedIds = [];
+    }
+  }
+  readSaved();
+  function isSaved(id) {
+    return savedIds.includes(id);
+  }
+  const saveBtn = (ins) => `<button class="btn btn-sm save-btn" data-save="${esc(ins.id)}" aria-pressed="${isSaved(ins.id)}">${icon("bookmark")}<span>${isSaved(ins.id) ? "Saved" : "Save"}</span></button>`;
+  function syncSaved() {
+    const n = $(".saved-n");
+    n.textContent = savedIds.length;
+    n.hidden = !savedIds.length;
+    $(".savedlink").setAttribute("aria-label", `Saved inscriptions (${savedIds.length})`);
+    $$("[data-save]").forEach((b) => {
+      const on = isSaved(b.dataset.save);
+      b.setAttribute("aria-pressed", String(on));
+      $("span", b).textContent = on ? "Saved" : "Save";
+    });
+    $$(".ins[data-ins]").forEach((c) => c.classList.toggle("is-saved", isSaved(c.dataset.ins)));
+  }
+  function toggleSaved(id) {
+    readSaved(); // another tab may have changed the list
+    const on = !isSaved(id);
+    if (on && savedIds.length >= SAVED_MAX) return toast(`You can save up to ${SAVED_MAX} inscriptions`);
+    const next = on ? [id, ...savedIds] : savedIds.filter((x) => x !== id);
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(next));
+    } catch (_) {
+      return toast("This browser is blocking saved items");
+    }
+    savedIds = next;
+    syncSaved();
+    toast(on ? "Saved on this device" : "Removed from saved");
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-save]");
+    if (b) toggleSaved(b.dataset.save);
+    const r = e.target.closest("[data-random]");
+    if (r) openRandom(r);
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key !== SAVED_KEY && e.key !== null) return;
+    readSaved();
+    syncSaved();
+  });
+
+  // Open a random piece of art. Inscriptions hidden by moderators are skipped.
+  async function openRandom(btn) {
+    btn.disabled = true;
+    try {
+      const { total } = await api("/api/inscriptions?kind=visual&size=1", { ttl: 60000 });
+      for (let i = 0; total && i < 6; i++) {
+        const page = Math.floor(Math.random() * total);
+        const ins = (await api(`/api/inscriptions?kind=visual&size=1&page=${page}`)).items[0];
+        if (!ins || ins.hidden || hiddenSet().has(ins.id) || location.pathname === `/inscription/${ins.number}`) continue;
+        return go(`/inscription/${ins.number}`);
+      }
+      toast("Nothing to show yet");
+    } catch (_) {
+      toast("Couldn't pick one. Try again.");
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -230,7 +306,7 @@
     const keep = box.contains(document.activeElement) ? document.activeElement.dataset.lb : null;
     box.innerHTML = `<div class="lb-top"><b>Inscription #${fmt(ins.number)}</b><span class="muted lb-meta">${esc(ins.content_type)} · ${bytes(ins.content_length)} · block ${fmt(ins.height)}</span><button class="btn btn-sm" data-lb="close">Close ✕</button></div>
       <div class="lb-stage">${spinner()}</div>
-      <div class="lb-bottom"><a class="btn btn-brand" href="/inscription/${ins.number}" data-link data-lb="close">Open details</a><button class="btn" data-copy="${location.origin}/inscription/${ins.number}">Copy link</button></div>
+      <div class="lb-bottom"><a class="btn btn-brand btn-sm" href="/inscription/${ins.number}" data-link data-lb="close">Open details</a>${saveBtn(ins)}<button class="btn btn-sm" data-copy="${location.origin}/inscription/${ins.number}">Copy link</button></div>
       <button class="lb-arrow prev" data-lb="prev" aria-label="Previous">‹</button><button class="lb-arrow next" data-lb="next" aria-label="Next">›</button>`;
     if (keep) $(`[data-lb=${keep}]`, box)?.focus();
     const stage = $(".lb-stage", box);
@@ -333,6 +409,79 @@
     if (exact && (ID_RE.test(q.toLowerCase()) || /^\d+$/.test(q) === false || results.length === 1) && exact.kind !== "Block") return go(exact.href);
     go(`/search?q=${encodeURIComponent(q)}`);
   }
+  // Suggestions under a search box while typing (an ARIA combobox with a listbox).
+  const SUGGEST_ICON = { Inscription: "gem", Transaction: "link", Block: "blocks", Address: "wallet", "BRC-20": "coins", Learn: "book" };
+  let suggestSeq = 0;
+  function suggest(form) {
+    const input = form.q;
+    const box = document.createElement("div");
+    const id = `sg-${++suggestSeq}`;
+    box.className = "suggest";
+    box.id = id;
+    box.hidden = true;
+    box.setAttribute("role", "listbox");
+    box.setAttribute("aria-label", "Suggestions");
+    form.append(box);
+    for (const [k, v] of Object.entries({ role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": id })) input.setAttribute(k, v);
+    let timer, seq = 0, active = -1;
+    const options = () => $$("[role=option]", box);
+    const mark = (i) => {
+      active = i;
+      options().forEach((o, n) => o.setAttribute("aria-selected", String(n === i)));
+      if (i >= 0) input.setAttribute("aria-activedescendant", `${id}-${i}`);
+      else input.removeAttribute("aria-activedescendant");
+    };
+    const close = () => {
+      clearTimeout(timer);
+      seq++;
+      box.hidden = true;
+      mark(-1);
+      input.setAttribute("aria-expanded", "false");
+    };
+    const update = async () => {
+      const q = input.value.trim();
+      const my = ++seq;
+      if (!q) return close();
+      const list = (await resolveSearch(q)).filter((r) => !(r.kind === "Inscription" && STATS && /^#?\d+$/.test(q) && Number(q.replace("#", "")) >= STATS.inscriptions)).slice(0, 7);
+      if (my !== seq || document.activeElement !== input) return;
+      if (!list.length) return close();
+      box.innerHTML = list.map((r, i) => `<a role="option" id="${id}-${i}" aria-selected="false" tabindex="-1" href="${esc(r.href)}" data-link>${icon(SUGGEST_ICON[r.kind] || "search")}<span>${esc(r.label)}</span><small>${esc(r.kind)}</small></a>`).join("");
+      box.hidden = false;
+      mark(-1);
+      input.setAttribute("aria-expanded", "true");
+    };
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      seq++;
+      if (!input.value.trim()) return close();
+      timer = setTimeout(update, 180);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (box.hidden) return;
+      const n = options().length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        mark(e.key === "ArrowDown" ? (active + 1) % n : active <= 0 ? n - 1 : active - 1);
+      } else if (e.key === "Enter" && active >= 0) {
+        e.preventDefault();
+        options()[active].click();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    });
+    box.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the input until the click lands
+    box.addEventListener("click", () => {
+      close();
+      input.value = "";
+      input.blur();
+    });
+    input.addEventListener("blur", close);
+    form.addEventListener("submit", close);
+  }
+  suggest($("#topsearch"));
+  suggest($("#mobile-search"));
   $("#topsearch").addEventListener("submit", (e) => {
     e.preventDefault();
     submitSearch(e.target.q.value);
@@ -493,8 +642,9 @@
           <div class="hero-ctas">
             <a class="btn btn-blue" href="/inscriptions" data-link>Browse ${fmt(s.inscriptions)} inscriptions</a>
             <a class="btn" href="/tokens" data-link>BRC-20 tokens</a>
-            <a class="btn btn-ghost" href="/learn/what-is-bsty-ordinals" data-link>New here? Start with the basics →</a>
+            <button class="btn" data-random>${icon("shuffle")}Surprise me</button>
           </div>
+          <a class="hero-more" href="/learn/what-is-bsty-ordinals" data-link>New here? Start with the basics →</a>
         </div>
         <div class="showcase" id="showcase" aria-roledescription="carousel" aria-label="Most popular inscriptions">
           <div class="sc-glow"></div><div class="sc-stage"></div>
@@ -511,19 +661,19 @@
 
     <section class="section"><div class="wrap">
       <div class="section-head"><div><h2>Latest inscriptions</h2><p>Freshly inscribed images, art and pages on BSTY.</p></div><a class="btn" href="/inscriptions" data-link>View all →</a></div>
-      <div class="ins-grid" data-quick id="latest-grid">${(latest.items || []).map((i) => insCard(i)).join("")}</div>
+      <div class="ins-grid six" data-quick id="latest-grid">${(latest.items || []).map((i) => insCard(i)).join("")}</div>
     </div></section>
 
     <section class="section"><div class="wrap split">
-      <div class="panel">
+      <div class="panel tok-panel">
         <div class="section-head" style="margin-bottom:8px"><div><h2 style="font-size:20px">BRC-20 tokens</h2><p>Fungible tokens written as inscriptions.</p></div><a class="btn btn-sm" href="/tokens" data-link>All tokens</a></div>
         ${tokens.length ? tokens.slice(0, 5).map((t) => `<a class="list-row" href="/token/${esc(t.tick)}" data-link style="color:inherit;text-decoration:none">
           <span class="tick-badge"><span class="ava">${esc(L(t.tick, t.display).slice(0, 4))}</span>${esc(L(t.tick, t.display))}</span>
-          <span style="flex:1;max-width:200px"><span class="progress"><i style="width:${Math.min(100, t.progress * 100).toFixed(1)}%"></i></span><small class="muted">${(t.progress * 100).toFixed(1)}% minted</small></span>
+          <span class="row-progress"><span class="progress"><i style="width:${Math.min(100, t.progress * 100).toFixed(1)}%"></i></span><small class="muted">${(t.progress * 100).toFixed(1)}% minted</small></span>
           <span class="muted" style="text-align:right">${fmt(t.holders)} holders</span></a>`).join("") : `<div class="empty">No tokens yet.</div>`}
       </div>
       <div class="panel" id="daily-panel"><h2 style="font-size:20px;margin:0 0 4px">Inscription of the day</h2><p class="muted" style="margin:0 0 14px">A new pick from the chain every day.</p>
-        ${show.daily ? `<a href="/inscription/${show.daily.number}" data-link class="ins" style="max-width:320px">${`<div class="thumb">${thumbInner(show.daily)}</div><div class="meta"><b>#${fmt(show.daily.number)}</b><span>${esc(show.daily.content_type)}</span></div>`}</a>` : `<div class="empty">Nothing yet.</div>`}
+        ${show.daily ? `<a href="/inscription/${show.daily.number}" data-link class="ins daily-ins">${`<div class="thumb">${thumbInner(show.daily)}</div><div class="meta"><b>#${fmt(show.daily.number)}</b><span>${esc(show.daily.content_type)}</span></div>`}</a>` : `<div class="empty">Nothing yet.</div>`}
       </div>
     </div></section>
 
@@ -537,20 +687,20 @@
 
     <section class="section"><div class="wrap">
       <div class="section-head"><div><h2>Learn</h2><p>Everything about inscriptions, tokens and runes, in plain language.</p></div><a class="btn" href="/learn" data-link>Knowledge base →</a></div>
-      <div class="grid-4">${learn.map((a) => `<a class="eco" href="/learn/${a.slug}" data-link><span class="mi">▤</span><b>${esc(a.title)}</b><small>${esc(a.summary)}</small></a>`).join("")}</div>
+      <div class="eco-grid">${learn.map((a) => `<a class="eco" href="/learn/${a.slug}" data-link><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg></span><b>${esc(a.title)}</b><small>${esc(a.summary)}</small></a>`).join("")}</div>
     </div></section>
 
     <section class="section"><div class="wrap">
       <div class="section-head"><div><h2>The GlobalBoost ecosystem</h2><p>One blockchain. An ecosystem of utility.</p></div><a class="btn" href="https://globalboo.st/" target="_blank" rel="noopener">globalboo.st ↗</a></div>
       <div class="eco-grid">
-        <a class="eco" href="https://scan.globalboo.st/" target="_blank" rel="noopener"><span class="mi">⌕</span><b>BSTY Scan</b><small>Search every block, transaction, address and token.</small></a>
-        <a class="eco" href="/wallet" data-link><span class="mi">◧</span><b>GlobalBoost Wallet</b><small>Send BSTY and inscribe on Windows, Android or in your browser.</small></a>
-        <a class="eco" href="https://globalboo.st/inscribe/" target="_blank" rel="noopener"><span class="mi">✦</span><b>Inscribe</b><small>Write your own art and files to the chain.</small></a>
-        <a class="eco" href="https://globalboo.st/how-to-mine-globalboost-bsty/" target="_blank" rel="noopener"><span class="mi">⛏</span><b>Mine BSTY</b><small>Point your CPU at a pool. The guide shows each step.</small></a>
-        <a class="eco" href="https://boostr.live/" target="_blank" rel="noopener"><span class="mi">◉</span><b>boostr.live</b><small>Video calls from a link. No download or account.</small></a>
-        <a class="eco" href="https://fsnn.net/" target="_blank" rel="noopener"><span class="mi">▶</span><b>FSNN</b><small>Independent publishing and media.</small></a>
-        <a class="eco" href="https://globalboo.st/network/" target="_blank" rel="noopener"><span class="mi">∿</span><b>Live network</b><small>Price, hash rate, supply and history.</small></a>
-        <a class="eco" href="https://globalboo.st/explorers/" target="_blank" rel="noopener"><span class="mi">≡</span><b>All explorers</b><small>XXplorer, Xplorer and the other public explorers.</small></a>
+        <a class="eco" href="https://scan.globalboo.st/" target="_blank" rel="noopener"><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span><b>BSTY Scan</b><small>Search every block, transaction, address and token.</small></a>
+        <a class="eco" href="/wallet" data-link><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg></span><b>GlobalBoost Wallet</b><small>Send BSTY and inscribe on Windows, Android or in your browser.</small></a>
+        <a class="eco" href="https://globalboo.st/inscribe/" target="_blank" rel="noopener"><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg></span><b>Inscribe</b><small>Write your own art and files to the chain.</small></a>
+        <a class="eco" href="https://globalboo.st/how-to-mine-globalboost-bsty/" target="_blank" rel="noopener"><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-pick"/></svg></span><b>Mine BSTY</b><small>Point your CPU at a pool. The guide shows each step.</small></a>
+        <a class="eco" href="https://boostr.live/" target="_blank" rel="noopener"><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-video"/></svg></span><b>boostr.live</b><small>Video calls from a link. No download or account.</small></a>
+        <a class="eco" href="https://fsnn.net/" target="_blank" rel="noopener"><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span><b>FSNN</b><small>Independent publishing and media.</small></a>
+        <a class="eco" href="https://globalboo.st/network/" target="_blank" rel="noopener"><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg></span><b>Live network</b><small>Price, hash rate, supply and history.</small></a>
+        <a class="eco" href="https://globalboo.st/explorers/" target="_blank" rel="noopener"><span class="mi"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></span><b>All explorers</b><small>XXplorer, Xplorer and the other public explorers.</small></a>
       </div>
     </div></section>`;
     $("#latest-grid")._items = latest.items || [];
@@ -558,6 +708,7 @@
       e.preventDefault();
       submitSearch(e.target.q.value);
     });
+    suggest($("#hero-search"));
     mountShowcase($("#showcase"), items);
   });
 
@@ -682,7 +833,7 @@
     track("inscriptions");
     const stats = STATS || (await api("/api/stats").catch(() => ({ kinds: {} })));
     const kinds = stats.kinds || {};
-    const state = { kind: params.get("kind") || "", sort: params.get("sort") || "newest", q: params.get("q") || "", page: 0, items: [] };
+    const state = { kind: params.get("kind") || "", sort: params.get("sort") || "newest", q: params.get("q") || "", below: /^\d+$/.test(params.get("below")) ? params.get("below") : "", days: /^\d+$/.test(params.get("days")) ? params.get("days") : "", page: 0, items: [] };
     const all = Object.values(kinds).reduce((a, b) => a + b, 0);
     const chip = (k, label, n) => `<button class="chip${state.kind === k ? " on" : ""}" data-kind="${k}" aria-pressed="${state.kind === k}">${label}${n != null ? `<span class="n">${fmt(n)}</span>` : ""}</button>`;
     view.innerHTML = `<div class="wrap">
@@ -690,7 +841,10 @@
       <div class="toolbar">
         <div class="chips" id="kind-chips">${chip("", "All", all)}${chip("visual", "Art & images", (kinds.image || 0) + (kinds.svg || 0) + (kinds.html || 0) + (kinds.video || 0))}${chip("image", "Images", kinds.image)}${chip("text", "Text", kinds.text)}${chip("brc20", "BRC-20", kinds.brc20)}${chip("html", "HTML", kinds.html)}${chip("video", "Video", kinds.video)}${chip("svg", "SVG", kinds.svg)}${kinds.audio ? chip("audio", "Audio", kinds.audio) : ""}${chip("pdf", "PDF", kinds.pdf)}${chip("other", "Other", kinds.other)}</div>
         <div class="right">
+          <button class="btn btn-sm" data-random>${icon("shuffle")}Surprise me</button>
           <input class="input" id="gq" type="search" aria-label="Filter inscriptions by text" placeholder="Filter by text…" value="${esc(state.q)}" style="width:180px">
+          <select id="gbelow" aria-label="Inscription number"><option value="">Any number</option>${[100, 1000, 10000, 100000].filter((n) => n < all || String(n) === state.below).map((n) => `<option value="${n}">First ${fmt(n)}</option>`).join("")}</select>
+          <select id="gdays" aria-label="Inscribed"><option value="">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option></select>
           <select id="gsort" aria-label="Sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="largest">Largest</option><option value="smallest">Smallest</option></select>
         </div>
       </div>
@@ -699,6 +853,16 @@
       <div class="loadmore"><button class="btn" id="more" hidden>Load more</button></div>
     </div>`;
     $("#gsort").value = state.sort;
+    for (const k of ["below", "days"]) {
+      const sel = $(`#g${k}`);
+      sel.value = state[k];
+      if (sel.selectedIndex < 0) sel.value = state[k] = "";
+      sel.addEventListener("change", () => {
+        state[k] = sel.value;
+        sync();
+        load(true);
+      });
+    }
     const grid = $("#grid");
     async function load(reset) {
       if (reset) {
@@ -707,7 +871,7 @@
         grid.innerHTML = "";
       }
       $("#more").hidden = true;
-      const qs = new URLSearchParams({ kind: state.kind, sort: state.sort, q: state.q, page: state.page, size: 48 });
+      const qs = new URLSearchParams({ kind: state.kind, sort: state.sort, q: state.q, below: state.below, days: state.days, page: state.page, size: 48 });
       const data = await api(`/api/inscriptions?${qs}`);
       state.items.push(...data.items);
       grid._items = state.items;
@@ -722,6 +886,8 @@
       if (state.kind) qs.set("kind", state.kind);
       if (state.sort !== "newest") qs.set("sort", state.sort);
       if (state.q) qs.set("q", state.q);
+      if (state.below) qs.set("below", state.below);
+      if (state.days) qs.set("days", state.days);
       history.replaceState({}, "", `/inscriptions${qs.toString() ? "?" + qs : ""}`);
     };
     $("#kind-chips").addEventListener("click", (e) => {
@@ -757,6 +923,24 @@
   });
 
   // ------------------------------------------------------------------ pages: inscription detail
+  // What sets an inscription apart: how early it is, its family, and the charms the indexer gives it.
+  const CHARMS = {
+    coin: "Sits on the first sat of a whole coin", uncommon: "Sits on the first sat of a block", rare: "Sits on the first sat of a difficulty period",
+    epic: "Sits on the first sat of a halving epoch", legendary: "Sits on the first sat of a cycle", mythic: "Sits on the very first sat",
+    nineball: "Sits on a sat mined in block 9", palindrome: "Its sat number reads the same both ways", reinscription: "Made on a sat that already held an inscription",
+    cursed: "Made in a way early indexers didn't count", vindicated: "Would have been cursed, but is now counted normally",
+    unbound: "Isn't attached to any sat", lost: "Its sat was lost to fees", burned: "Sent to an output nobody can spend",
+  };
+  function traits(ins, detail) {
+    const out = [];
+    const club = [100, 1000, 10000].find((n) => ins.number >= 0 && ins.number < n);
+    if (club) out.push([`First ${fmt(club)}`, `One of the first ${fmt(club)} inscriptions on BSTY`, "gold", `/inscriptions?below=${club}&sort=oldest`]);
+    if (detail.parents?.length) out.push(["Has a parent", "Made by the owner of its parent inscription, which proves where it comes from", "green"]);
+    if (detail.child_count) out.push(["Parent", `${fmt(detail.child_count)} inscriptions were made from this one`, "green"]);
+    (detail.charms || []).forEach((c) => out.push([c[0].toUpperCase() + c.slice(1), CHARMS[c] || "A charm given by the indexer", "purple"]));
+    if (!out.length) return "";
+    return `<h2 class="side-h">Traits</h2><ul class="traits">${out.map(([l, why, cls, href]) => `<li><span class="badge ${cls}">${esc(l)}</span><span>${esc(why)}${href ? ` · <a href="${href}" data-link>See them</a>` : ""}</span></li>`).join("")}</ul>`;
+  }
   route(/^\/inscription\/([^/]+)$/, async (m) => {
     const key = m[1];
     const [ins, detail] = await Promise.all([api(`/api/inscription?id=${encodeURIComponent(key)}`), ord(`/inscription/${encodeURIComponent(key)}`, { ttl: 60000 })]);
@@ -777,6 +961,7 @@
         <div>
           <div class="viewer" id="viewer">${spinner()}</div>
           <div class="viewer-tools">
+            ${saveBtn(ins)}
             <a class="btn btn-sm" href="/content/${ins.id}" target="_blank" rel="noopener">Raw content ↗</a>
             ${ins.kind === "html" ? `<a class="btn btn-sm" href="/preview/${ins.id}" target="_blank" rel="noopener">Full screen ↗</a>` : ""}
             <button class="btn btn-sm" data-copy="${location.origin}/inscription/${ins.number}">Copy link</button>
@@ -806,16 +991,39 @@
             ${detail.child_count ? `<dt>Children</dt><dd>${fmt(detail.child_count)}</dd>` : ""}
             ${detail.metaprotocol ? `<dt>Metaprotocol</dt><dd>${esc(detail.metaprotocol)}</dd>` : ""}
           </dl></div>
+          ${traits(ins, detail)}
           ${detail.children?.length ? `<h3 style="margin:22px 0 10px;font-size:16px">Children</h3><div class="ins-grid" id="children"></div>` : ""}
           <p class="dim" style="font-size:13px;margin-top:16px">Inscriptions live on individual BSTY sats. To keep this one, don't spend the output it sits in by accident. <a href="/learn/keeping-inscriptions-safe" data-link>How to keep inscriptions safe →</a></p>
         </aside>
-      </div></div>`;
+      </div>
+      <section class="section" id="same-block" style="padding-top:24px" hidden><div class="section-head"><h2>More from block ${fmt(ins.height)}</h2><a class="btn" href="/block/${ins.height}" data-link>View block →</a></div><div class="ins-grid six"></div></section></div>`;
+    api(`/api/inscriptions?height=${ins.height}&size=13`).then((d) => {
+      const box = $("#same-block");
+      const more = d.items.filter((x) => x.id !== ins.id && !x.hidden).slice(0, 6);
+      if (!box || !more.length || !location.pathname.endsWith(`/${key}`)) return;
+      $(".ins-grid", box).innerHTML = more.map((x) => insCard(x)).join("");
+      box.hidden = false;
+      hydrate(box);
+    }).catch(() => {});
     $("#viewer").innerHTML = await fullViewer(ins);
     if (detail.children?.length) {
       const kids = await api(`/api/inscriptions?ids=${detail.children.slice(0, 24).join(",")}&size=24`);
       $("#children").innerHTML = kids.items.map((k) => insCard(k)).join("");
       hydrate($("#children"));
     }
+  });
+
+  // ------------------------------------------------------------------ pages: saved
+  route(/^\/saved$/, async () => {
+    setTitle("Saved inscriptions");
+    track("saved");
+    readSaved();
+    const ids = [...savedIds];
+    const data = ids.length ? await api(`/api/inscriptions?ids=${ids.join(",")}&size=${SAVED_MAX}`) : { items: [] };
+    const items = data.items.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    view.innerHTML = `<div class="wrap"><div class="page-head"><h1>Saved inscriptions</h1><p>Your bookmarks, newest first. They stay in this browser, so they won't show on your other devices.</p></div>
+      ${items.length ? `<p class="count">${fmt(items.length)} saved</p><div class="ins-grid" id="saved-grid" data-quick>${items.map((i) => insCard(i)).join("")}</div>` : `<div class="empty card">${icon("bookmark")}<b>Nothing saved yet</b>Open any inscription and choose Save to keep it here.<br><br><a class="btn btn-brand" href="/inscriptions" data-link>Browse inscriptions</a></div>`}</div>`;
+    if ($("#saved-grid")) $("#saved-grid")._items = items;
   });
 
   // ------------------------------------------------------------------ pages: popular
@@ -861,20 +1069,65 @@
     setTitle("BRC-20 tokens");
     track("tokens");
     const toks = await api("/api/ord/brc20/tickers", { ttl: 30000 });
+    const COLS = [["tick", "Token", ""], ["progress", "Minted", ""], ["max", "Supply", "num"], ["limit", "Mint limit", "num hide-sm"], ["holders", "Holders", "num"], ["mints", "Mints", "num hide-sm"], ["deploy_height", "Deployed", "num hide-sm"]];
+    const state = { q: "", show: "", sort: "holders", dir: -1 };
+    const inState = (t, k) => !k || (k === "done") === t.progress >= 1;
     view.innerHTML = `<div class="wrap"><div class="page-head"><h1>BRC-20 tokens</h1><p>Fungible tokens deployed and minted as inscriptions on BSTY. BSTY accepts tickers of 1 to 4 characters and the <code>amt</code> supply field used by the first BSTY tokens. <a href="/learn/bsty-brc-20" data-link>Read the rules →</a></p></div>
       <div class="kpis" style="margin-bottom:24px">
         <div class="kpi"><div class="v">${fmt(toks.length)}</div><div class="l">Tokens</div></div>
         <div class="kpi"><div class="v">${fmt(toks.reduce((a, t) => a + t.mints, 0))}</div><div class="l">Mints</div></div>
         <div class="kpi"><div class="v">${fmt(toks.reduce((a, t) => a + t.holders, 0))}</div><div class="l">Holder balances</div></div>
       </div>
-      <div class="card" style="overflow-x:auto"><table class="tok-table"><thead><tr><th>Token</th><th>Minted</th><th class="num">Supply</th><th class="num hide-sm">Mint limit</th><th class="num">Holders</th><th class="num hide-sm">Mints</th><th class="num hide-sm">Deployed</th></tr></thead><tbody>
-      ${toks.sort((a, b) => b.holders - a.holders || b.mints - a.mints).map((t) => `<tr class="row" data-href="/token/${esc(t.tick)}">
+      <div class="toolbar">
+        <div class="chips" id="tok-chips">${[["", "All"], ["minting", "Minting"], ["done", "Fully minted"]].map(([k, l]) => `<button class="chip${k ? "" : " on"}" data-state="${k}" aria-pressed="${!k}">${l}<span class="n">${fmt(toks.filter((t) => inState(t, k)).length)}</span></button>`).join("")}</div>
+        <div class="right"><input class="input" id="tok-q" type="search" aria-label="Find a token by ticker" placeholder="Find a ticker…" autocomplete="off"></div>
+      </div>
+      <div class="card" style="overflow-x:auto"><table class="tok-table"><thead><tr>${COLS.map(([k, l, cls]) => `<th class="${cls}" data-col="${k}"><button class="th-sort" data-sort="${k}">${l}<i></i></button></th>`).join("")}</tr></thead><tbody id="tok-body"></tbody></table></div>
+      <p class="sr-only" id="tok-status" role="status"></p></div>`;
+    const draw = () => {
+      const q = state.q.toLowerCase();
+      const val = (t) => (state.sort === "tick" ? L(t.tick, t.display).toLowerCase() : Number(t[state.sort]));
+      const list = toks
+        .filter((t) => inState(t, state.show) && (!q || t.tick.toLowerCase().includes(q) || L(t.tick, t.display).toLowerCase().includes(q)))
+        .sort((a, b) => {
+          const x = val(a), y = val(b);
+          return (x < y ? -1 : x > y ? 1 : 0) * state.dir || b.mints - a.mints;
+        });
+      $("#tok-body").innerHTML = list.map((t) => `<tr class="row" data-href="/token/${esc(t.tick)}">
         <td><a class="tick-badge" href="/token/${esc(t.tick)}" data-link><span class="ava">${esc(L(t.tick, t.display).slice(0, 4))}</span>${esc(L(t.tick, t.display))}</a>${onChainNote(t.tick)}</td>
         <td><div class="progress"><i style="width:${Math.min(100, t.progress * 100).toFixed(2)}%"></i></div><small class="muted">${(t.progress * 100).toFixed(2)}%</small></td>
         <td class="num">${fmt(t.max)}</td><td class="num hide-sm">${fmt(t.limit)}</td><td class="num">${fmt(t.holders)}</td><td class="num hide-sm">${fmt(t.mints)}</td>
-        <td class="num hide-sm"><a href="/block/${t.deploy_height}" data-link>${fmt(t.deploy_height)}</a></td></tr>`).join("") || `<tr><td colspan="7"><div class="empty">No tokens yet.</div></td></tr>`}
-      </tbody></table></div></div>`;
-    $$("tr.row", view).forEach((tr) => tr.addEventListener("click", (e) => !e.target.closest("a") && go(tr.dataset.href)));
+        <td class="num hide-sm"><a href="/block/${t.deploy_height}" data-link>${fmt(t.deploy_height)}</a></td></tr>`).join("") || `<tr><td colspan="7"><div class="empty">${toks.length ? "No tokens match." : "No tokens yet."}</div></td></tr>`;
+      $$("th[data-col]", view).forEach((th) => {
+        if (th.dataset.col === state.sort) th.setAttribute("aria-sort", state.dir > 0 ? "ascending" : "descending");
+        else th.removeAttribute("aria-sort");
+      });
+      $("#tok-status").textContent = `${list.length} tokens shown`;
+    };
+    draw();
+    $("#tok-q").addEventListener("input", (e) => {
+      state.q = e.target.value.trim();
+      draw();
+    });
+    $("#tok-chips").addEventListener("click", (e) => {
+      const c = e.target.closest("[data-state]");
+      if (!c) return;
+      state.show = c.dataset.state;
+      $$(".chip", $("#tok-chips")).forEach((x) => (x.classList.toggle("on", x === c), x.setAttribute("aria-pressed", String(x === c))));
+      draw();
+    });
+    $(".tok-table thead", view).addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sort]");
+      if (!b) return;
+      // Names start A to Z, figures start with the largest; a second click reverses.
+      state.dir = state.sort === b.dataset.sort ? -state.dir : b.dataset.sort === "tick" ? 1 : -1;
+      state.sort = b.dataset.sort;
+      draw();
+    });
+    $("#tok-body").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr.row");
+      if (tr && !e.target.closest("a")) go(tr.dataset.href);
+    });
   });
 
   const eventRow = (e) => {
@@ -1206,6 +1459,7 @@
       ${q ? `${results.length ? `<div class="panel" style="padding:6px 20px">${results.map((r) => `<a class="list-row" href="${esc(r.href)}" data-link style="color:inherit"><span>${esc(r.label)}</span><span class="badge">${esc(r.kind)}</span></a>`).join("")}</div>` : ""}
       <section class="section"><h2 style="font-size:20px">Inscriptions containing “${esc(q)}”</h2><p class="count">${fmt(textHits.total)} found</p>${textHits.items.length ? `<div class="ins-grid" data-quick id="sr-grid">${textHits.items.map((i) => insCard(i)).join("")}</div>` : `<div class="empty card">No inscription text matches.</div>`}</section>` : `<p class="muted">Try an inscription number like <a href="/search?q=1" data-link>1</a>, a ticker like <a href="/search?q=bst" data-link>bst</a>, or a word like <a href="/search?q=globalboost" data-link>globalboost</a>.</p>`}</div>`;
     if ($("#sr-grid")) $("#sr-grid")._items = textHits.items;
+    suggest($("#search-form"));
     if (!q) $("#search-form input").focus();
     $("#search-form").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1314,6 +1568,7 @@ docker compose up -d</code></pre>
       <p>Everything here can be checked on chain. Anyone can run the same indexer and get the same numbers. <a href="/learn/run-your-own-indexer" data-link>Run your own →</a></p></div>
       <div class="panel prose" style="max-width:none" id="privacy"><h2 style="margin-top:0">Privacy</h2>
       <p>We count visits to see which pages and inscriptions people find useful. We don't use cookies for this, don't store IP addresses and don't track you across sites. Each visit is counted with a code that changes every day and can't be traced back to you. We keep the pages you view, the site you came from, your browser type and your country if our host provides it. Visit data is kept for at most ${fmt(400)} days.</p>
+      <p>Inscriptions you save are listed in your own browser, not in an account. Clearing your browser data clears the list.</p>
       <h2>Moderation</h2><p>Inscriptions are permanent and public, and this site can't remove anything from the chain. Its moderators can hide an inscription from this site, for example if it's illegal or abusive. Hidden inscriptions still exist on chain.</p></div></div></div>`;
   });
 
@@ -1368,6 +1623,7 @@ docker compose up -d</code></pre>
 
   // ------------------------------------------------------------------ boot
   async function boot() {
+    syncSaved();
     $("#footer-year").textContent = new Date().getFullYear();
     try {
       SITE = await api("/api/site", { fresh: true });

@@ -22,7 +22,7 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 PAGES = [
     "/", "/inscriptions", "/inscriptions?kind=brc20", "/inscription/0", "/inscription/1", "/inscription/3",
     "/inscription/5", "/tokens", "/token/bst", "/runes", "/blocks", "/block/480000", "/address/gb1ptest",
-    "/live", "/popular", "/search?q=globalboost", "/learn", "/learn/bsty-brc-20", "/learn/recursion",
+    "/live", "/popular", "/saved", "/search?q=globalboost", "/learn", "/learn/bsty-brc-20", "/learn/recursion",
     "/developers", "/about",
 ]
 VIEWPORTS = [(320, 640), (390, 844), (1024, 768), (1440, 900)]
@@ -98,6 +98,67 @@ class UISmoke(SiteTest):
             page.wait_for_timeout(800)
             if not page.url.endswith("/token/bst") or "BSTY" not in page.inner_text("h1"):
                 problems.append(f"/token/bsty didn't open the BSTY token ({page.url})")
+
+            # Search suggestions: arrows pick one, Enter opens it, Escape closes the list.
+            page.goto(base + "/", wait_until="load")
+            page.wait_for_selector("#hero-search .suggest", state="attached")
+            page.type("#hero-search input", "bst")
+            page.wait_for_selector("#hero-search .suggest [role=option]")
+            page.keyboard.press("Escape")
+            if page.is_visible("#hero-search .suggest"):
+                problems.append("Escape didn't close the suggestions")
+            page.type("#hero-search input", "y")
+            page.wait_for_selector("#hero-search .suggest [role=option]")
+            page.keyboard.press("ArrowDown")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(500)
+            if not page.url.endswith("/token/bst"):
+                problems.append(f"picking a suggestion went to {page.url}")
+
+            # Saving an inscription lists it on /saved, and saving again removes it.
+            page.goto(base + "/inscription/3", wait_until="load")
+            page.click(".viewer-tools [data-save]")
+            page.goto(base + "/saved", wait_until="load")
+            page.wait_for_timeout(500)
+            if page.locator("#saved-grid .ins").count() != 1 or page.inner_text(".saved-n") != "1":
+                problems.append("saved inscription isn't on /saved")
+            page.click("#saved-grid .ins")
+            page.click("#lightbox [data-save]")
+            page.keyboard.press("Escape")
+            page.reload(wait_until="load")
+            page.wait_for_timeout(500)
+            if "Nothing saved yet" not in page.inner_text("#view"):
+                problems.append("inscription wasn't removed from /saved")
+
+            # "Surprise me" opens an inscription.
+            page.goto(base + "/inscriptions", wait_until="load")
+            page.click("[data-random]")
+            page.wait_for_timeout(700)
+            if "/inscription/" not in page.url:
+                problems.append("the random button didn't open an inscription")
+
+            # Gallery filters end up in the address, and the traits link back to them.
+            page.goto(base + "/inscription/3", wait_until="load")
+            page.click(".traits a")
+            page.wait_for_timeout(500)
+            if "below=100" not in page.url or page.locator("#grid .ins").count() != len(IDS):
+                problems.append(f"the early-inscription trait link went to {page.url}")
+            page.select_option("#gdays", "1")
+            page.wait_for_timeout(500)
+            if "days=1" not in page.url or "No inscriptions match" not in page.inner_text("#grid"):
+                problems.append("the date filter didn't apply")
+
+            # Tokens: the filter and the sortable headers.
+            page.goto(base + "/tokens", wait_until="load")
+            page.fill("#tok-q", "bsty")
+            if page.locator("#tok-body tr.row").count() != 1:
+                problems.append("the token filter doesn't find BSTY")
+            page.fill("#tok-q", "zzz")
+            if "No tokens match" not in page.inner_text("#tok-body"):
+                problems.append("the token filter has no empty state")
+            page.click("[data-sort=tick]")
+            if page.get_attribute("th[data-col=tick]", "aria-sort") != "ascending":
+                problems.append("token sorting doesn't mark the sorted column")
 
             # Menus: Escape closes an open menu and returns focus to its button.
             page.goto(base + "/", wait_until="load")

@@ -160,6 +160,10 @@ class SiteTest(unittest.TestCase):
         self.assertTrue(oldest["more"])
         _, q = self.get("/api/inscriptions?q=forever")
         self.assertEqual([i["number"] for i in q["items"]], [4])
+        _, early = self.get("/api/inscriptions?below=2")
+        self.assertEqual([i["number"] for i in early["items"]], [1, 0])
+        self.assertEqual(self.get("/api/inscriptions?days=1")[1]["total"], 0)
+        self.assertEqual(self.get("/api/inscriptions?days=36500&below=nope")[1]["total"], 6)
         _, ids = self.get(f"/api/inscriptions?ids={IDS[3]},{IDS[5]},bogus")
         self.assertEqual(sorted(i["number"] for i in ids["items"]), [3, 5])
         status, one = self.get("/api/inscription?id=4")
@@ -177,6 +181,7 @@ class SiteTest(unittest.TestCase):
         status, page = self.get("/wallet")
         self.assertEqual(status, 200)
         self.assertIn("GlobalBoost Wallet for Android, Windows, Chrome and Brave", page)
+        self.assertIn("<title>Saved inscriptions · BSTY Ordinals</title>", self.get("/saved")[1])
         self.assertEqual(self.get("/assets/app.js")[0], 200)
         # Stylesheet and script links carry a content hash, so a deploy isn't hidden by caches.
         self.assertRegex(page, r'href="/assets/app\.css\?v=[0-9a-f]{10}"')

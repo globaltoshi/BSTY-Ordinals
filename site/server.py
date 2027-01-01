@@ -71,7 +71,7 @@ BLOCK_SECONDS = 630  # recent BSTY average, refined from the chain at runtime
 
 SPA_ROUTES = re.compile(
     r"^/(|inscriptions|inscription/[^/]+|tokens|token/[^/]+|runes|rune/[^/]+|address/[^/]+|"
-    r"blocks|block/[^/]+|live|learn|learn/[^/]+|search|developers|popular|about|wallet|chain)$"
+    r"blocks|block/[^/]+|live|learn|learn/[^/]+|search|developers|popular|about|wallet|chain|saved)$"
 )
 BOT_UA = re.compile(
     r"bot|crawl|spider|slurp|bingpreview|facebookexternalhit|embedly|quora link|"
@@ -106,7 +106,7 @@ def int_param(value, default, lo, hi):
 ID_RE = re.compile(r"^[0-9a-f]{64}i\d+$")
 TRACK_KINDS = {
     "home", "inscriptions", "inscription", "popular", "live", "tokens", "token", "runes", "address",
-    "blocks", "block", "search", "learn", "developers", "about", "wallet", "404",
+    "blocks", "block", "search", "learn", "developers", "about", "wallet", "saved", "404",
 }
 SAFE_PATH = re.compile(r"^/[A-Za-z0-9/_.~%+=&?:@!$,;-]{0,199}$")
 SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.:-]{0,80}$")
@@ -675,6 +675,15 @@ class App:
         if height:
             where.append("height=?")
             args.append(int_param(height, -1, -1, 10**9))
+        # below=1000: early inscriptions, numbers 0 to 999. days=7: inscribed in the last week.
+        below = int_param(params.get("below"), 0, 0, 10**9)
+        if below:
+            where.append("number>=0 AND number<?")
+            args.append(below)
+        days = int_param(params.get("days"), 0, 0, 36500)
+        if days:
+            where.append("timestamp>=?")
+            args.append(now() - days * 86400)
         if q:
             where.append("(snippet LIKE ? OR content_type LIKE ? OR id LIKE ?)")
             args += [f"%{q}%", f"%{q}%", f"{q}%"]
@@ -944,6 +953,8 @@ class App:
         if path == "/chain":
             title = f"BSTY chain info: hash rate, difficulty and peers · {title}"
             desc = "Live GlobalBoost network stats: block height, hash rate, difficulty, mempool and the node's connected peers."
+        if path == "/saved":
+            title = f"Saved inscriptions · {title}"
         if path == "/wallet":
             title = f"GlobalBoost Wallet for Android, Windows, Chrome and Brave · {title}"
             desc = "Send, receive and inscribe BSTY from your phone, your PC or your browser. Your keys stay on your device."
